@@ -12,7 +12,7 @@ import {
 } from '@servio/shared';
 import { db } from '../../db';
 import { pmKimaiConfig } from './schema';
-import { KimaiError, listKimaiTimesheetsBetween, listKimaiUsers, requireKimaiConnection } from './kimai';
+import { KimaiError, listKimaiActivities, listKimaiTimesheetsBetween, listKimaiUsers, requireKimaiConnection } from './kimai';
 import { escapeHtml as h } from './projectSheet';
 
 // Monthly hours per employee for the accountant's payroll: work, each kind of absence, and the
@@ -26,13 +26,14 @@ export interface PayrollDay {
   // 0 = Sunday ... 6 = Saturday
   weekday: number;
   seconds: PayrollTotals;
+  // Seconds per info column (report.infoColumns order); already counted in `seconds`
+  info: number[];
 }
 
 export interface PayrollAllowance {
   // Days with at least the minimum hours of work; absence hours don't count
   workDays: number;
-  kmPerDay: number;
-  km: number;
+  travelPerDay: number;
   travel: number;
   meal: boolean;
   mealDays: number;
@@ -45,6 +46,7 @@ export interface PayrollEmployee {
   name: string;
   totals: PayrollTotals;
   totalSeconds: number;
+  info: number[];
   days: PayrollDay[];
   allowance: PayrollAllowance;
 }
@@ -57,8 +59,10 @@ export interface PayrollReport {
   expectedSeconds: number;
   // Absence kinds that have activities assigned, in report column order
   types: PayrollAbsenceType[];
+  // Activities shown for information only; their hours are also in work or an absence
+  infoColumns: { activityId: number; name: string }[];
   employees: PayrollEmployee[];
-  rates: { kmRate: number; mealRate: number; minHoursForDay: number };
+  rates: { mealRate: number; minHoursForDay: number };
   // Kimai refused the user list, so employees without entries this month may be missing
   usersFromEntriesOnly: boolean;
 }
@@ -80,21 +84,37 @@ export async function loadPayrollSettings(): Promise<PayrollSettings> {
 export async function loadPayrollAllowances(): Promise<PayrollAllowances> {
   const [row] = await db.select({ payrollAllowances: pmKimaiConfig.payrollAllowances }).from(pmKimaiConfig).limit(1);
   const parsed = payrollAllowancesSchema.safeParse(row?.payrollAllowances);
-  return parsed.success ? parsed.data : PAYROLL_DEFAULT_ALLOWANCES;
+  if (parsed.success) return parsed.data;
+  return fromKmAllowances(row?.payrollAllowances) ?? PAYROLL_DEFAULT_ALLOWANCES;
 }
 
 const cents = (v: number) => Math.round(v * 100) / 100;
 
+// The first version paid travel as km per day × a price per km; turned into the same amount per day
+function fromKmAllowances(value: unknown): PayrollAllowances | null {
+  const old = value as { kmRate?: unknown; mealRate?: unknown; minHoursForDay?: unknown; employees?: unknown } | null;
+  if (!old || typeof old.kmRate !== 'number' || !Array.isArray(old.employees)) return null;
+  const parsed = payrollAllowancesSchema.safeParse({
+    mealRate: old.mealRate,
+    minHoursForDay: old.minHoursForDay,
+    employees: (old.employees as { kimaiUserId?: unknown; kmPerDay?: unknown; meal?: unknown }[]).map((e) => ({
+      kimaiUserId: e.kimaiUserId,
+      travelPerDay: cents(Number(e.kmPerDay ?? 0) * (old.kmRate as number)),
+      meal: e.meal,
+    })),
+  });
+  return parsed.success ? parsed.data : null;
+}
+
 function allowanceFor(days: PayrollDay[], rates: PayrollAllowances, own: PayrollAllowances['employees'][number] | undefined): PayrollAllowance {
   const minSeconds = rates.minHoursForDay * 3600;
   const workDays = days.filter((d) => d.seconds.work > 0 && d.seconds.work >= minSeconds).length;
-  const kmPerDay = own?.kmPerDay ?? 0;
+  const travelPerDay = own?.travelPerDay ?? 0;
   const meal = own?.meal ?? true;
-  const km = cents(workDays * kmPerDay);
-  const travel = cents(km * rates.kmRate);
+  const travel = cents(workDays * travelPerDay);
   const mealDays = meal ? workDays : 0;
   const mealAmount = cents(mealDays * rates.mealRate);
-  return { workDays, kmPerDay, km, travel, meal, mealDays, mealAmount, total: cents(travel + mealAmount) };
+  return { workDays, travelPerDay, travel, meal, mealDays, mealAmount, total: cents(travel + mealAmount) };
 }
 
 export async function buildPayrollReport(year: number, month: number): Promise<PayrollReport> {
@@ -112,6 +132,13 @@ export async function buildPayrollReport(year: number, month: number): Promise<P
   const monthPrefix = `${year}-${pad(month)}-`;
 
   const timesheets = await listKimaiTimesheetsBetween(connection, from, to);
+  // Current names for the info columns, also when an activity has no entries this month
+  const infoIds = settings.infoActivityIds;
+  const activityNames = infoIds.length > 0
+    ? new Map((await listKimaiActivities(connection)).map((a) => [a.id, a.name]))
+    : new Map<number, string>();
+  const infoColumns = infoIds.map((id) => ({ activityId: id, name: activityNames.get(id) ?? `#${id}` }));
+  const infoIndex = new Map(infoIds.map((id, i) => [id, i]));
   let activeUsers: { id: number; name: string }[] | null = null;
   try {
     activeUsers = (await listKimaiUsers(connection)).map((u) => ({ id: u.id, name: u.alias || u.username }));
@@ -131,7 +158,8 @@ export async function buildPayrollReport(year: number, month: number): Promise<P
         name,
         totals: emptyTotals(),
         totalSeconds: 0,
-        days: monthDays.map((d) => ({ date: isoDay(d), weekday: d.getUTCDay(), seconds: emptyTotals() })),
+        info: infoIds.map(() => 0),
+        days: monthDays.map((d) => ({ date: isoDay(d), weekday: d.getUTCDay(), seconds: emptyTotals(), info: infoIds.map(() => 0) })),
         allowance: allowanceFor([], allowances, undefined),
       };
       employees.set(id, e);
@@ -155,9 +183,17 @@ export async function buildPayrollReport(year: number, month: number): Promise<P
     const activityId = typeof t.activity === 'object' ? t.activity?.id : t.activity;
     const kind = (activityId !== undefined && activityId !== null && absenceOf.get(activityId)) || 'work';
     const seconds = t.duration ?? 0;
-    e.days[Number(date.slice(8, 10)) - 1].seconds[kind] += seconds;
+    const day = e.days[Number(date.slice(8, 10)) - 1];
+    day.seconds[kind] += seconds;
     e.totals[kind] += seconds;
     e.totalSeconds += seconds;
+
+    // Shown separately as well, without changing any total
+    const info = activityId !== undefined && activityId !== null ? infoIndex.get(activityId) : undefined;
+    if (info !== undefined) {
+      day.info[info] += seconds;
+      e.info[info] += seconds;
+    }
   }
 
   const ownAllowance = new Map(allowances.employees.map((a) => [a.kimaiUserId, a]));
@@ -165,7 +201,8 @@ export async function buildPayrollReport(year: number, month: number): Promise<P
 
   const usedTypes = new Set(settings.absenceActivities.map((a) => a.type));
   return {
-    rates: { kmRate: allowances.kmRate, mealRate: allowances.mealRate, minHoursForDay: allowances.minHoursForDay },
+    rates: { mealRate: allowances.mealRate, minHoursForDay: allowances.minHoursForDay },
+    infoColumns,
     year,
     month,
     hoursPerDay: settings.hoursPerDay,
@@ -201,7 +238,8 @@ const i18n = {
     workDaysRule: 'Dan dela = dan z najmanj {h} h dela (odsotnosti se ne štejejo).',
     travel: 'Prevoz na delo',
     meal: 'Prehrana med delom',
-    km: 'km',
+    infoMark: '(info)',
+    infoNote: 'Stolpci z oznako (info) so le v vednost: te ure so že vštete v delo ali odsotnost in ne spremenijo nobenega seštevka.',
     allowancesTotal: 'Skupaj povračila',
     noMeal: 'ni upravičen',
     days: 'dni',
@@ -238,7 +276,8 @@ const i18n = {
     workDaysRule: 'Work day = a day with at least {h} h of work (absences don\'t count).',
     travel: 'Travel to work',
     meal: 'Meal allowance',
-    km: 'km',
+    infoMark: '(info)',
+    infoNote: 'Columns marked (info) are for information only: these hours are already counted in work or an absence and change no total.',
     allowancesTotal: 'Total allowances',
     noMeal: 'not entitled',
     days: 'days',
@@ -275,11 +314,26 @@ const fmtRate = (v: number) => `${v.toLocaleString('sl-SI', { minimumFractionDig
 const fmtDate = (iso: string) => `${Number(iso.slice(8, 10))}. ${Number(iso.slice(5, 7))}. ${iso.slice(0, 4)}`;
 const periodText = (report: PayrollReport, t: ReturnType<typeof textFor>) => `${t.months[report.month - 1]} ${report.year}`;
 
-function columns(report: PayrollReport, t: ReturnType<typeof textFor>) {
+interface Column {
+  label: string;
+  day: (d: PayrollDay) => number;
+  emp: (e: PayrollEmployee) => number;
+  all: number;
+}
+
+// Work, then the info activities (already counted elsewhere, so left out of every total), then absences
+function columns(report: PayrollReport, t: ReturnType<typeof textFor>): Column[] {
+  const sumAll = (emp: (e: PayrollEmployee) => number) => report.employees.reduce((s, e) => s + emp(e), 0);
+  const column = (label: string, day: Column['day'], emp: Column['emp']): Column => ({ label, day, emp, all: sumAll(emp) });
   return [
-    { key: 'work' as const, label: t.work },
-    ...report.types.map((type) => ({ key: type, label: t.types[type] })),
+    column(t.work, (d) => d.seconds.work, (e) => e.totals.work),
+    ...report.infoColumns.map((c, i) => column(`${c.name} ${t.infoMark}`, (d) => d.info[i], (e) => e.info[i])),
+    ...report.types.map((type) => column(t.types[type], (d) => d.seconds[type], (e) => e.totals[type])),
   ];
+}
+
+function infoNote(report: PayrollReport, t: ReturnType<typeof textFor>) {
+  return report.infoColumns.length > 0 ? t.infoNote : '';
 }
 
 function allowanceRule(report: PayrollReport, t: ReturnType<typeof textFor>) {
@@ -290,13 +344,12 @@ function allowanceRule(report: PayrollReport, t: ReturnType<typeof textFor>) {
 function allowanceLines(e: PayrollEmployee, report: PayrollReport, t: ReturnType<typeof textFor>) {
   const a = e.allowance;
   const r = report.rates;
-  const km = (v: number) => fmtNum(v, v % 1 ? 1 : 0);
   return [
     { label: t.workDays, amount: a.workDays, calculation: '', isDays: true, isTotal: false },
     {
       label: t.travel,
       amount: a.travel,
-      calculation: `${a.workDays} ${t.days} × ${km(a.kmPerDay)} ${t.km} = ${km(a.km)} ${t.km} × ${fmtRate(r.kmRate)}/${t.km}`,
+      calculation: `${a.workDays} ${t.days} × ${fmtRate(a.travelPerDay)}`,
       isDays: false,
       isTotal: false,
     },
@@ -359,7 +412,7 @@ export async function generatePayrollXlsx(report: PayrollReport, lang: string): 
   for (const e of report.employees) {
     summary.addRow([
       e.name,
-      ...cols.map((c) => hours(e.totals[c.key])),
+      ...cols.map((c) => hours(c.emp(e))),
       hours(e.totalSeconds),
       hours(report.expectedSeconds),
       hours(e.totalSeconds - report.expectedSeconds),
@@ -369,11 +422,10 @@ export async function generatePayrollXlsx(report: PayrollReport, lang: string): 
       e.allowance.total,
     ]);
   }
-  const all = grandTotals(report);
-  const allSeconds = sumTotals(all);
+  const allSeconds = sumTotals(grandTotals(report));
   const allAllowances = (pick: (a: PayrollAllowance) => number) => cents(report.employees.reduce((s, e) => s + pick(e.allowance), 0));
   const totalRow = summary.addRow([
-    t.allEmployees, ...cols.map((c) => hours(all[c.key])), hours(allSeconds), '', '',
+    t.allEmployees, ...cols.map((c) => hours(c.all)), hours(allSeconds), '', '',
     '', allAllowances((a) => a.travel), allAllowances((a) => a.mealAmount), allAllowances((a) => a.total),
   ]);
   totalRow.font = bold;
@@ -381,6 +433,7 @@ export async function generatePayrollXlsx(report: PayrollReport, lang: string): 
   summary.addRow([]);
   summary.addRow([t.hoursNote.replace('{h}', String(report.hoursPerDay))]).font = { italic: true, size: 9 };
   summary.addRow([allowanceRule(report, t)]).font = { italic: true, size: 9 };
+  if (infoNote(report, t)) summary.addRow([infoNote(report, t)]).font = { italic: true, size: 9 };
   if (report.usersFromEntriesOnly) summary.addRow([t.usersNote]).font = { italic: true, size: 9, color: { argb: 'FFB45309' } };
   summary.getColumn(1).width = 28;
   const hourCols = cols.length + 4;
@@ -399,12 +452,12 @@ export async function generatePayrollXlsx(report: PayrollReport, lang: string): 
       const row = sheet.addRow([
         fmtDate(d.date),
         t.weekdays[d.weekday],
-        ...cols.map((c) => (d.seconds[c.key] ? hours(d.seconds[c.key]) : null)),
+        ...cols.map((c) => (c.day(d) ? hours(c.day(d)) : null)),
         sumTotals(d.seconds) ? hours(sumTotals(d.seconds)) : null,
       ]);
       if (d.weekday === 0 || d.weekday === 6) row.eachCell({ includeEmpty: true }, (c) => { c.fill = weekendFill; });
     }
-    const sumRow = sheet.addRow([t.total, '', ...cols.map((c) => hours(e.totals[c.key])), hours(e.totalSeconds)]);
+    const sumRow = sheet.addRow([t.total, '', ...cols.map((c) => hours(c.emp(e))), hours(e.totalSeconds)]);
     sumRow.font = bold;
     sumRow.eachCell((c) => { c.fill = totalFill; });
     sheet.addRow([t.expected, '', hours(report.expectedSeconds)]);
@@ -448,10 +501,10 @@ export async function generatePayrollPdf(report: PayrollReport, lang: string): P
     return `<td class="num ${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${fmtDiff(seconds)}</td>`;
   };
 
-  const all = grandTotals(report);
+  const allSeconds = sumTotals(grandTotals(report));
   const summaryRows = report.employees.map((e) => `<tr>
       <td>${h(e.name)}</td>
-      ${cols.map((c) => `<td ${R}>${fmtHours(e.totals[c.key])}</td>`).join('')}
+      ${cols.map((c) => `<td ${R}>${fmtHours(c.emp(e))}</td>`).join('')}
       <td class="num strong">${fmtHours(e.totalSeconds)}</td>
       <td ${R}>${fmtHours(report.expectedSeconds)}</td>
       ${diffCell(e.totalSeconds - report.expectedSeconds)}
@@ -475,7 +528,7 @@ export async function generatePayrollPdf(report: PayrollReport, lang: string): P
       const total = sumTotals(d.seconds);
       return `<tr class="${weekend ? 'weekend' : ''}">
         <td>${fmtDate(d.date)}</td><td>${h(t.weekdays[d.weekday])}</td>
-        ${cols.map((c) => `<td ${R}>${fmtHours(d.seconds[c.key])}</td>`).join('')}
+        ${cols.map((c) => `<td ${R}>${fmtHours(c.day(d))}</td>`).join('')}
         <td class="num strong">${fmtHours(total)}</td>
       </tr>`;
     }).join('');
@@ -484,7 +537,7 @@ export async function generatePayrollPdf(report: PayrollReport, lang: string): P
       <table class="days">
         <thead><tr><th>${h(t.date)}</th><th>${h(t.day)}</th>${cols.map((c) => `<th ${R}>${h(c.label)}</th>`).join('')}<th ${R}>${h(t.total)}</th></tr></thead>
         <tbody>${rows}
-          <tr class="total"><td colspan="2">${h(t.total)}</td>${cols.map((c) => `<td ${R}>${fmtHours(e.totals[c.key])}</td>`).join('')}<td ${R}>${fmtHours(e.totalSeconds)}</td></tr>
+          <tr class="total"><td colspan="2">${h(t.total)}</td>${cols.map((c) => `<td ${R}>${fmtHours(c.emp(e))}</td>`).join('')}<td ${R}>${fmtHours(e.totalSeconds)}</td></tr>
         </tbody>
       </table>
       <div class="bottom">
@@ -541,12 +594,13 @@ export async function generatePayrollPdf(report: PayrollReport, lang: string): P
         <thead><tr><th>${h(t.employee)}</th>${cols.map((c) => `<th ${R}>${h(c.label)}</th>`).join('')}<th ${R}>${h(t.total)}</th><th ${R}>${h(t.expected)}</th><th ${R}>${h(t.difference)}</th>
           <th ${R}>${h(t.workDays)}</th><th ${R}>${h(t.travel)}</th><th ${R}>${h(t.meal)}</th><th ${R}>${h(t.allowancesTotal)}</th></tr></thead>
         <tbody>${summaryRows}
-          <tr class="total"><td>${h(t.allEmployees)}</td>${cols.map((c) => `<td ${R}>${fmtHours(all[c.key])}</td>`).join('')}<td ${R}>${fmtHours(sumTotals(all))}</td><td></td><td></td>
+          <tr class="total"><td>${h(t.allEmployees)}</td>${cols.map((c) => `<td ${R}>${fmtHours(c.all)}</td>`).join('')}<td ${R}>${fmtHours(allSeconds)}</td><td></td><td></td>
             <td></td><td ${R}>${allAllowances((a) => a.travel)}</td><td ${R}>${allAllowances((a) => a.mealAmount)}</td><td ${R}>${allAllowances((a) => a.total)}</td></tr>
         </tbody>
       </table>
       <p class="note">${h(t.hoursNote.replace('{h}', String(report.hoursPerDay)))}</p>
       <p class="note">${h(allowanceRule(report, t))}</p>
+      ${infoNote(report, t) ? `<p class="note">${h(infoNote(report, t))}</p>` : ''}
       ${report.usersFromEntriesOnly ? `<p class="warn">${h(t.usersNote)}</p>` : ''}
     </section>
     ${employeePages}

@@ -35,37 +35,55 @@ export function PayrollSettingsDialog({ open, onClose }: { open: boolean; onClos
 
   const [types, setTypes] = useState<Map<number, PayrollAbsenceType>>(new Map());
   const [excluded, setExcluded] = useState<Set<number>>(new Set());
+  // Activities shown as their own column, for information only
+  const [info, setInfo] = useState<Set<number>>(new Set());
   const [hoursPerDay, setHoursPerDay] = useState('8');
   const [search, setSearch] = useState('');
-  const [onlyAbsences, setOnlyAbsences] = useState(false);
+  const [onlyMarked, setOnlyMarked] = useState(false);
 
   useEffect(() => {
     if (!data || !open) return;
     setTypes(new Map(data.settings.absenceActivities.map(a => [a.activityId, a.type])));
     setExcluded(new Set(data.settings.excludedUserIds));
+    setInfo(new Set(data.settings.infoActivityIds ?? []));
     setHoursPerDay(String(data.settings.hoursPerDay));
     setSearch('');
-    setOnlyAbsences(data.settings.absenceActivities.length > 0);
+    setOnlyMarked(data.settings.absenceActivities.length + (data.settings.infoActivityIds?.length ?? 0) > 0);
   }, [data, open]);
+
+  const isMarked = (id: number) => types.has(id) || info.has(id);
+  const markedCount = (data?.activities ?? []).filter(a => isMarked(a.id)).length;
 
   const term = search.trim().toLowerCase();
   const activities = useMemo(() => {
     const list = (data?.activities ?? []).filter(a =>
-      (!onlyAbsences || types.has(a.id)) &&
+      (!onlyMarked || types.has(a.id) || info.has(a.id)) &&
       (!term || a.name.toLowerCase().includes(term) || a.projectName?.toLowerCase().includes(term)));
-    // Saved absences first, so they are easy to check. Sorted by the saved state, so a row doesn't jump while being changed.
-    const saved = new Set(data?.settings.absenceActivities.map(a => a.activityId));
+    // Saved ones first, so they are easy to check. Sorted by the saved state, so a row doesn't jump while being changed.
+    const saved = new Set([...(data?.settings.absenceActivities.map(a => a.activityId) ?? []), ...(data?.settings.infoActivityIds ?? [])]);
     return list.sort((a, b) => Number(saved.has(b.id)) - Number(saved.has(a.id)));
-  }, [data, term, onlyAbsences, types]);
+  }, [data, term, onlyMarked, types, info]);
+
+  function toggleInfo(id: number, on: boolean) {
+    setInfo(prev => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
 
   const hours = Number(hoursPerDay.replace(',', '.'));
   const hoursValid = Number.isFinite(hours) && hours >= 1 && hours <= 12;
+
+  const tooManyInfo = info.size > 50;
 
   const save = useMutation({
     mutationFn: () => api.put('/pm/payroll/settings', {
       absenceActivities: [...types].map(([activityId, type]) => ({ activityId, type })),
       excludedUserIds: [...excluded],
       hoursPerDay: hours,
+      infoActivityIds: [...info],
     }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['pm-payroll-settings'] });
@@ -116,17 +134,30 @@ export function PayrollSettingsDialog({ open, onClose }: { open: boolean; onClos
                   <Input className="pl-8" placeholder={t('common.search')} value={search} onChange={e => setSearch(e.target.value)} />
                 </div>
                 <label className="flex items-center gap-2 text-sm cursor-pointer">
-                  <Checkbox checked={onlyAbsences} onCheckedChange={v => setOnlyAbsences(v === true)} />
-                  {t('payroll.settings.onlyAbsences', { count: types.size })}
+                  <Checkbox checked={onlyMarked} onCheckedChange={v => setOnlyMarked(v === true)} />
+                  {t('payroll.settings.onlyMarked', { count: markedCount })}
                 </label>
               </div>
               <div className="border rounded-md divide-y">
+                <div className="flex items-center gap-3 px-3 py-1.5 bg-muted/40 text-xs font-medium text-muted-foreground">
+                  <span className="flex-1">{t('payroll.settings.activity')}</span>
+                  <span className="w-20 text-center" title={t('payroll.settings.showColumnHint')}>{t('payroll.settings.showColumn')}</span>
+                  <span className="w-56">{t('payroll.settings.countsAs')}</span>
+                </div>
                 {activities.length === 0 && <p className="text-sm text-muted-foreground p-3">{t('payroll.settings.noActivities')}</p>}
                 {activities.slice(0, MAX_SHOWN).map(a => (
                   <div key={a.id} className="flex items-center gap-3 px-3 py-1.5">
                     <div className="flex-1 min-w-0">
                       <div className="text-sm truncate">{a.name}{!a.visible && <span className="text-muted-foreground"> ({t('payroll.settings.hidden')})</span>}</div>
                       <div className="text-xs text-muted-foreground truncate">{a.projectName ?? t('payroll.settings.globalActivity')}</div>
+                    </div>
+                    <div className="w-20 flex justify-center">
+                      <Checkbox
+                        checked={info.has(a.id)}
+                        onCheckedChange={v => toggleInfo(a.id, v === true)}
+                        title={t('payroll.settings.showColumnHint')}
+                        aria-label={`${t('payroll.settings.showColumn')}: ${a.name}`}
+                      />
                     </div>
                     <Select value={types.get(a.id) ?? WORK} onValueChange={v => setType(a.id, v)}>
                       <SelectTrigger className="w-56 h-8 text-xs"><SelectValue /></SelectTrigger>
@@ -180,7 +211,7 @@ export function PayrollSettingsDialog({ open, onClose }: { open: boolean; onClos
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={save.isPending}>{t('common.cancel')}</Button>
-          <Button onClick={() => save.mutate()} disabled={!data || !hoursValid || save.isPending}>
+          <Button onClick={() => save.mutate()} disabled={!data || !hoursValid || tooManyInfo || save.isPending}>
             {save.isPending ? t('common.loading') : t('common.save')}
           </Button>
         </DialogFooter>

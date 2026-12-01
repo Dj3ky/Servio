@@ -16,11 +16,19 @@ import { PayrollSettingsDialog } from '../payroll/PayrollSettingsDialog';
 import { PayrollAllowancesDialog } from '../payroll/PayrollAllowancesDialog';
 
 type Totals = { work: number } & Record<PayrollAbsenceType, number>;
-interface PayrollDay { date: string; weekday: number; seconds: Totals }
-interface PayrollAllowance {
-  workDays: number; kmPerDay: number; km: number; travel: number; meal: boolean; mealDays: number; mealAmount: number; total: number;
+interface PayrollDay { date: string; weekday: number; seconds: Totals; info: number[] }
+interface Column {
+  key: string;
+  label: string;
+  // Shown for information only; its hours are already in work or an absence
+  info: boolean;
+  emp: (e: PayrollEmployee) => number;
+  day: (d: PayrollDay) => number;
 }
-interface PayrollEmployee { kimaiUserId: number; name: string; totals: Totals; totalSeconds: number; days: PayrollDay[]; allowance: PayrollAllowance }
+interface PayrollAllowance {
+  workDays: number; travelPerDay: number; travel: number; meal: boolean; mealDays: number; mealAmount: number; total: number;
+}
+interface PayrollEmployee { kimaiUserId: number; name: string; totals: Totals; totalSeconds: number; info: number[]; days: PayrollDay[]; allowance: PayrollAllowance }
 interface PayrollReport {
   year: number;
   month: number;
@@ -28,8 +36,9 @@ interface PayrollReport {
   workingDays: number;
   expectedSeconds: number;
   types: PayrollAbsenceType[];
+  infoColumns: { activityId: number; name: string }[];
   employees: PayrollEmployee[];
-  rates: { kmRate: number; mealRate: number; minHoursForDay: number };
+  rates: { mealRate: number; minHoursForDay: number };
   usersFromEntriesOnly: boolean;
 }
 
@@ -96,9 +105,15 @@ export default function PayrollPage() {
     onError: err => toast.error(kimaiErrorMessage(err, t)),
   });
 
-  const columns: { key: keyof Totals; label: string }[] = [
-    { key: 'work', label: t('payroll.work') },
-    ...(report?.types ?? []).map(type => ({ key: type, label: t(`payroll.types.${type}`) })),
+  // Work, then info columns (already counted in work or an absence), then absences
+  const columns: Column[] = [
+    { key: 'work', label: t('payroll.work'), info: false, emp: e => e.totals.work, day: d => d.seconds.work },
+    ...(report?.infoColumns ?? []).map((c, i) => ({
+      key: `info-${c.activityId}`, label: c.name, info: true, emp: (e: PayrollEmployee) => e.info[i], day: (d: PayrollDay) => d.info[i],
+    })),
+    ...(report?.types ?? []).map(type => ({
+      key: type, label: t(`payroll.types.${type}`), info: false, emp: (e: PayrollEmployee) => e.totals[type], day: (d: PayrollDay) => d.seconds[type],
+    })),
   ];
   const expected = report?.expectedSeconds ?? 0;
 
@@ -181,7 +196,15 @@ export default function PayrollPage() {
                 <thead>
                   <tr className="border-b bg-muted/40 text-muted-foreground">
                     <th className="text-left font-medium px-4 py-2">{t('payroll.employee')}</th>
-                    {columns.map(c => <th key={c.key} className="text-right font-medium px-3 py-2 whitespace-nowrap">{c.label}</th>)}
+                    {columns.map(c => (
+                      <th
+                        key={c.key}
+                        className={cn('text-right font-medium px-3 py-2 whitespace-nowrap', c.info && 'italic')}
+                        title={c.info ? t('payroll.infoColumnHint') : undefined}
+                      >
+                        {c.label}{c.info && <span className="ml-1 text-[10px] not-italic font-normal">(info)</span>}
+                      </th>
+                    ))}
                     <th className="text-right font-medium px-3 py-2">{t('payroll.total')}</th>
                     <th className="text-right font-medium px-3 py-2">{t('payroll.expected')}</th>
                     <th className="text-right font-medium px-3 py-2">{t('payroll.difference')}</th>
@@ -209,7 +232,7 @@ export default function PayrollPage() {
                               {e.name}
                             </span>
                           </td>
-                          {columns.map(c => <td key={c.key} className="text-right px-3 py-2 tabular-nums">{fmt(e.totals[c.key])}</td>)}
+                          {columns.map(c => <td key={c.key} className={cn('text-right px-3 py-2 tabular-nums', c.info && 'italic text-muted-foreground')}>{fmt(c.emp(e))}</td>)}
                           <td className="text-right px-3 py-2 tabular-nums font-semibold">{fmt(e.totalSeconds)}</td>
                           <td className="text-right px-3 py-2 tabular-nums text-muted-foreground">{fmt(expected)}</td>
                           <td className={cn('text-right px-3 py-2 tabular-nums font-semibold', diff > 0 && 'text-green-600', diff < 0 && 'text-destructive')}>
@@ -261,7 +284,7 @@ function AllowanceBox({ allowance: a, rates }: { allowance: PayrollAllowance; ra
       <div className="flex justify-between gap-6">
         <span>
           {t('payroll.allowances.travel')}
-          <span className="block text-xs text-muted-foreground">{a.workDays} × {num(a.kmPerDay)} km = {num(a.km)} km × {num(rates.kmRate)} €</span>
+          <span className="block text-xs text-muted-foreground">{a.workDays} × {num(a.travelPerDay)} €</span>
         </span>
         <span className="tabular-nums">{eur(a.travel)}</span>
       </div>
@@ -283,7 +306,7 @@ function AllowanceBox({ allowance: a, rates }: { allowance: PayrollAllowance; ra
   );
 }
 
-function DaysTable({ employee, columns, weekdays }: { employee: PayrollEmployee; columns: { key: keyof Totals; label: string }[]; weekdays: string[] }) {
+function DaysTable({ employee, columns, weekdays }: { employee: PayrollEmployee; columns: Column[]; weekdays: string[] }) {
   const { t } = useTranslation();
   return (
     <table className="text-xs">
@@ -302,7 +325,7 @@ function DaysTable({ employee, columns, weekdays }: { employee: PayrollEmployee;
               <td className="pr-4 py-0.5 whitespace-nowrap">
                 <span className="inline-block w-8">{weekdays[d.weekday]}</span>{Number(d.date.slice(8, 10))}. {Number(d.date.slice(5, 7))}.
               </td>
-              {columns.map(c => <td key={c.key} className="text-right px-3 py-0.5 tabular-nums">{fmt(d.seconds[c.key])}</td>)}
+              {columns.map(c => <td key={c.key} className={cn('text-right px-3 py-0.5 tabular-nums', c.info && 'italic')}>{fmt(c.day(d))}</td>)}
               <td className="text-right pl-3 py-0.5 tabular-nums font-medium">{fmt(sum(d.seconds))}</td>
             </tr>
           );

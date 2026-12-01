@@ -58,9 +58,10 @@ router.put('/settings', requireRole('settings', 'manage'), handle(async (req, re
   const parsed = payrollSettingsSchema.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: 'errors.validation', details: parsed.error.flatten().fieldErrors }); return; }
 
+  const next = { ...parsed.data, infoActivityIds: [...new Set(parsed.data.infoActivityIds)] };
   const before = await loadPayrollSettings();
   const [updated] = await db.update(pmKimaiConfig)
-    .set({ payrollConfig: parsed.data, updatedAt: new Date() })
+    .set({ payrollConfig: next, updatedAt: new Date() })
     .returning({ id: pmKimaiConfig.id });
   if (!updated) throw new KimaiError('errors.kimai_not_configured', 409);
 
@@ -68,13 +69,14 @@ router.put('/settings', requireRole('settings', 'manage'), handle(async (req, re
     absenceActivities: s.absenceActivities.map((a) => `${a.activityId}:${a.type}`).sort().join(', '),
     excludedUserIds: [...s.excludedUserIds].sort((a, b) => a - b).join(', '),
     hoursPerDay: s.hoursPerDay,
+    infoActivityIds: [...s.infoActivityIds].sort((a, b) => a - b).join(', '),
   });
   await createAuditLog({
     userId: req.auth!.userId,
     userEmail: req.auth!.email,
     action: 'update',
     entityType: 'settings',
-    payload: { section: 'payroll', changes: diffRecords(flat(before), flat(parsed.data), ['absenceActivities', 'excludedUserIds', 'hoursPerDay']) },
+    payload: { section: 'payroll', changes: diffRecords(flat(before), flat(next), ['absenceActivities', 'excludedUserIds', 'hoursPerDay', 'infoActivityIds']) },
     req,
   });
   res.json({ success: true });
@@ -101,18 +103,17 @@ router.put('/allowances', requireRole('payroll', 'access'), handle(async (req, r
   if (!updated) throw new KimaiError('errors.kimai_not_configured', 409);
 
   const flat = (a: typeof before) => ({
-    kmRate: a.kmRate,
     mealRate: a.mealRate,
     minHoursForDay: a.minHoursForDay,
     employees: [...a.employees].sort((x, y) => x.kimaiUserId - y.kimaiUserId)
-      .map((e) => `${e.kimaiUserId}:${e.kmPerDay}km${e.meal ? '' : ':no-meal'}`).join(', '),
+      .map((e) => `${e.kimaiUserId}:${e.travelPerDay}€${e.meal ? '' : ':no-meal'}`).join(', '),
   });
   await createAuditLog({
     userId: req.auth!.userId,
     userEmail: req.auth!.email,
     action: 'update',
     entityType: 'settings',
-    payload: { section: 'payroll_allowances', changes: diffRecords(flat(before), flat(next), ['kmRate', 'mealRate', 'minHoursForDay', 'employees']) },
+    payload: { section: 'payroll_allowances', changes: diffRecords(flat(before), flat(next), ['mealRate', 'minHoursForDay', 'employees']) },
     req,
   });
   res.json({ success: true });

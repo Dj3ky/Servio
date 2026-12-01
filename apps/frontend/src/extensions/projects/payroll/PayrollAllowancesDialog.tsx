@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input';
 import { kimaiErrorMessage } from '../kimai';
 
-interface Row { kmPerDay: string; meal: boolean }
+interface Row { travelPerDay: string; meal: boolean }
 
 // Accepts both "0,18" and "0.18"; null when not a number in range
 function parseNumber(value: string, max: number): number | null {
@@ -20,7 +20,7 @@ function parseNumber(value: string, max: number): number | null {
 
 const show = (n: number) => String(n).replace('.', ',');
 
-// Travel and meal allowances: rates for everyone, and kilometres per working day for each employee.
+// Travel and meal allowances: meal rate for everyone, and a travel amount per work day for each employee.
 // `employees` must be a stable array (e.g. straight from the query), or the inputs reset on every render.
 export function PayrollAllowancesDialog({ open, onClose, employees }: {
   open: boolean;
@@ -35,28 +35,25 @@ export function PayrollAllowancesDialog({ open, onClose, employees }: {
     enabled: open,
   });
 
-  const [kmRate, setKmRate] = useState('');
   const [mealRate, setMealRate] = useState('');
   const [minHours, setMinHours] = useState('');
   const [rows, setRows] = useState<Map<number, Row>>(new Map());
 
   useEffect(() => {
     if (!data || !open) return;
-    setKmRate(show(data.kmRate));
     setMealRate(show(data.mealRate));
     setMinHours(show(data.minHoursForDay));
     const saved = new Map(data.employees.map(e => [e.kimaiUserId, e]));
     setRows(new Map(employees.map(e => {
       const s = saved.get(e.kimaiUserId);
-      return [e.kimaiUserId, { kmPerDay: show(s?.kmPerDay ?? 0), meal: s?.meal ?? true }];
+      return [e.kimaiUserId, { travelPerDay: show(s?.travelPerDay ?? 0), meal: s?.meal ?? true }];
     })));
   }, [data, open, employees]);
 
-  const km = parseNumber(kmRate, 10);
   const meal = parseNumber(mealRate, 100);
   const hours = parseNumber(minHours, 12);
-  const rowValues = [...rows].map(([kimaiUserId, r]) => ({ kimaiUserId, kmPerDay: parseNumber(r.kmPerDay, 2000), meal: r.meal }));
-  const valid = km !== null && meal !== null && hours !== null && rowValues.every(r => r.kmPerDay !== null);
+  const rowValues = [...rows].map(([kimaiUserId, r]) => ({ kimaiUserId, travelPerDay: parseNumber(r.travelPerDay, 1000), meal: r.meal }));
+  const valid = meal !== null && hours !== null && rowValues.every(r => r.travelPerDay !== null);
 
   const save = useMutation({
     mutationFn: () => {
@@ -64,10 +61,9 @@ export function PayrollAllowancesDialog({ open, onClose, employees }: {
       const shown = new Set(rows.keys());
       const others = (data?.employees ?? []).filter(e => !shown.has(e.kimaiUserId));
       return api.put('/pm/payroll/allowances', {
-        kmRate: km,
         mealRate: meal,
         minHoursForDay: hours,
-        employees: [...others, ...rowValues.map(r => ({ ...r, kmPerDay: r.kmPerDay! }))],
+        employees: [...others, ...rowValues.map(r => ({ ...r, travelPerDay: r.travelPerDay! }))],
       });
     },
     onSuccess: () => {
@@ -105,8 +101,7 @@ export function PayrollAllowancesDialog({ open, onClose, employees }: {
 
         {data && (
           <div className="flex-1 min-h-0 overflow-y-auto space-y-5 pr-1">
-            <div className="grid gap-4 sm:grid-cols-3">
-              {field(t('payroll.allowances.kmRate'), kmRate, setKmRate, '€ / km', km === null)}
+            <div className="grid gap-4 sm:grid-cols-2">
               {field(t('payroll.allowances.mealRate'), mealRate, setMealRate, t('payroll.allowances.perDay'), meal === null)}
               {field(t('payroll.allowances.minHours'), minHours, setMinHours, 'h', hours === null)}
             </div>
@@ -115,7 +110,7 @@ export function PayrollAllowancesDialog({ open, onClose, employees }: {
             <div className="border rounded-md">
               <div className="grid grid-cols-[1fr_auto_auto] gap-4 px-3 py-2 border-b bg-muted/40 text-xs font-medium text-muted-foreground">
                 <span>{t('payroll.employee')}</span>
-                <span className="w-32">{t('payroll.allowances.kmPerDay')}</span>
+                <span className="w-36">{t('payroll.allowances.travelPerDay')}</span>
                 <span className="w-24 text-center">{t('payroll.allowances.meal')}</span>
               </div>
               {employees.length === 0 && <p className="text-sm text-muted-foreground p-3">{t('payroll.noEmployees')}</p>}
@@ -125,15 +120,15 @@ export function PayrollAllowancesDialog({ open, onClose, employees }: {
                 return (
                   <div key={e.kimaiUserId} className="grid grid-cols-[1fr_auto_auto] items-center gap-4 px-3 py-1.5 border-b last:border-b-0">
                     <span className="text-sm truncate">{e.name}</span>
-                    <div className="w-32 flex items-center gap-1.5">
+                    <div className="w-36 flex items-center gap-1.5">
                       <Input
                         className="h-8 w-20"
                         inputMode="decimal"
-                        value={row.kmPerDay}
-                        onChange={ev => update(e.kimaiUserId, { kmPerDay: ev.target.value })}
-                        aria-invalid={parseNumber(row.kmPerDay, 2000) === null}
+                        value={row.travelPerDay}
+                        onChange={ev => update(e.kimaiUserId, { travelPerDay: ev.target.value })}
+                        aria-invalid={parseNumber(row.travelPerDay, 1000) === null}
                       />
-                      <span className="text-xs text-muted-foreground">km</span>
+                      <span className="text-xs text-muted-foreground">{t('payroll.allowances.perDay')}</span>
                     </div>
                     <div className="w-24 flex justify-center">
                       <Checkbox checked={row.meal} onCheckedChange={v => update(e.kimaiUserId, { meal: v === true })} />
@@ -142,7 +137,7 @@ export function PayrollAllowancesDialog({ open, onClose, employees }: {
                 );
               })}
             </div>
-            <p className="text-xs text-muted-foreground">{t('payroll.allowances.kmHint')}</p>
+            <p className="text-xs text-muted-foreground">{t('payroll.allowances.travelHint')}</p>
           </div>
         )}
 

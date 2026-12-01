@@ -410,7 +410,7 @@
     "smbDisconnectTitle": "Izklopi NAS (SMB)",
     "smbDisconnectDesc": "Odstrani strežnik, mapo v skupni rabi, uporabnika in geslo. Poročila se ne bodo več shranjevala na NAS.",
     "smbDisconnectConfirm": "Poročila se ne bodo več shranjevala na NAS, varnostne kopije na NAS pa se izklopijo. Osnovna pot in predloga poti ostaneta.",
-    "rolesResetTitle":"Ponastavim vsa dovoljenja?",
+    "rolesResetTitle": "Ponastavim vsa dovoljenja?",
     "rolesResetConfirm": "Vse vloge se vrnejo na privzeta dovoljenja. Vse vaše spremembe na tej strani bodo izgubljene.",
     "roles": "Vloge",
     "rolesDesc": "Nastavite pravice dostopa za vsako vlogo. Admin ima vedno polni dostop.",
@@ -849,28 +849,26 @@
     "allowances": {
       "button": "Povračila",
       "title": "Povračila stroškov",
-      "desc": "Prevoz na delo in prehrana med delom. Obračunata se za vsak dan dela; dnevi odsotnosti se ne štejejo.",
-      "kmRate": "Cena na km",
+      "desc": "Prevoz na delo (fiksni znesek na dan za vsakega zaposlenega) in prehrana med delom. Obračunata se za vsak dan dela; dnevi odsotnosti se ne štejejo.",
       "mealRate": "Prehrana na dan",
       "perDay": "€ / dan",
       "minHours": "Najmanj ur dela na dan",
       "minHoursHint": "Dan se šteje kot dan dela, ko ima zaposleni v Kimai vsaj toliko ur dela (brez odsotnosti). Velja tudi za delo ob sobotah in nedeljah.",
-      "kmPerDay": "km na dan",
-      "kmHint": "Kilometri, ki se plačajo za en dan prihoda na delo (tja in nazaj). Brez kljukice pri prehrani zaposleni ne prejme povračila za prehrano.",
       "meal": "Prehrana",
       "travel": "Prevoz",
       "workDays": "Dni dela",
       "days": "dni",
       "total": "Skupaj povračila",
       "noMeal": "ni upravičen",
-      "rule": "Dan dela = dan z najmanj {{hours}} h dela (odsotnosti se ne štejejo)."
+      "rule": "Dan dela = dan z najmanj {{hours}} h dela (odsotnosti se ne štejejo).",
+      "travelPerDay": "Prevoz na dan",
+      "travelHint": "Znesek za prevoz na delo za en dan dela. Brez kljukice pri prehrani zaposleni ne prejme povračila za prehrano."
     },
     "settings": {
       "title": "Nastavitve obračuna ur",
       "desc": "Določite, katere aktivnosti v Kimai so odsotnosti. Vse ostale ure se štejejo kot delo.",
       "activities": "Aktivnosti v Kimai",
-      "activitiesHint": "Za vsako aktivnost odsotnosti (npr. Dopust, Bolniška, Praznik) izberite vrsto. Vrste postanejo stolpci v poročilu.",
-      "onlyAbsences": "Samo odsotnosti ({{count}})",
+      "activitiesHint": "Za vsako aktivnost odsotnosti (npr. Dopust, Bolniška, Praznik) izberite vrsto; vrste postanejo stolpci v poročilu. S kljukico Stolpec lahko katerokoli aktivnost prikažete tudi kot svoj stolpec, le v vednost.",
       "noActivities": "Ni aktivnosti.",
       "moreActivities": "Še {{count}} aktivnosti. Zožite iskanje.",
       "hidden": "skrita",
@@ -878,8 +876,14 @@
       "users": "Zaposleni v poročilu",
       "usersHint": "Odkljukajte uporabnike, ki niso zaposleni, npr. uporabnika za API.",
       "hoursPerDay": "Ure na delovni dan",
-      "hoursPerDayHint": "Za izračun fonda ur: delovni dnevi v mesecu × te ure."
-    }
+      "hoursPerDayHint": "Za izračun fonda ur: delovni dnevi v mesecu × te ure.",
+      "onlyMarked": "Samo nastavljene ({{count}})",
+      "activity": "Aktivnost",
+      "showColumn": "Stolpec",
+      "showColumnHint": "Prikaži to aktivnost kot svoj stolpec v poročilu. Samo informativno: ure ostanejo vštete v delo ali odsotnost.",
+      "countsAs": "Šteje se kot"
+    },
+    "infoColumnHint": "Samo informativno: te ure so že vštete v delo ali odsotnost in ne spremenijo seštevkov."
   },
   "pm": {
     "status": {

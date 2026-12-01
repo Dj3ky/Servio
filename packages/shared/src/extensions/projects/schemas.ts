@@ -167,28 +167,29 @@ export const payrollSettingsSchema = z.object({
   excludedUserIds: z.array(z.number().int().positive()).max(2000),
   // Working hours per weekday, for the month's working hours (fond ur)
   hoursPerDay: z.number().min(1).max(12),
+  // Activities shown as their own column, for information only: their hours still count as work or absence as usual
+  infoActivityIds: z.array(z.number().int().positive()).max(50).default([]),
 });
 
 export type PayrollSettings = z.infer<typeof payrollSettingsSchema>;
 
-export const PAYROLL_DEFAULT_SETTINGS: PayrollSettings = { absenceActivities: [], excludedUserIds: [], hoursPerDay: 8 };
+export const PAYROLL_DEFAULT_SETTINGS: PayrollSettings = { absenceActivities: [], excludedUserIds: [], hoursPerDay: 8, infoActivityIds: [] };
 
 // Travel and meal allowances, set by the accountant. Paid per day with at least minHoursForDay of work (absences don't count).
 export const payrollAllowancesSchema = z.object({
-  kmRate: z.number().min(0).max(10),
   mealRate: z.number().min(0).max(100),
   minHoursForDay: z.number().min(0).max(12),
   employees: z.array(z.object({
     kimaiUserId: z.number().int().positive(),
-    // Kilometres paid per working day (there and back)
-    kmPerDay: z.number().min(0).max(2000),
+    // Travel to work, a fixed amount in euros per work day
+    travelPerDay: z.number().min(0).max(1000),
     meal: z.boolean(),
   })).max(2000),
 });
 
 export type PayrollAllowances = z.infer<typeof payrollAllowancesSchema>;
 
-export const PAYROLL_DEFAULT_ALLOWANCES: PayrollAllowances = { kmRate: 0, mealRate: 0, minHoursForDay: 4, employees: [] };
+export const PAYROLL_DEFAULT_ALLOWANCES: PayrollAllowances = { mealRate: 0, minHoursForDay: 4, employees: [] };
 
 export type CreatePmCustomer = z.infer<typeof createPmCustomerSchema>;
 export type UpdatePmCustomer = z.infer<typeof updatePmCustomerSchema>;

@@ -410,7 +410,7 @@
     "smbDisconnectTitle": "Turn off NAS (SMB)",
     "smbDisconnectDesc": "Removes the server, share, user and password. Reports are no longer saved to the NAS.",
     "smbDisconnectConfirm": "Reports will no longer be saved to the NAS and NAS backups are switched off. Base path and path template are kept.",
-    "rolesResetTitle":"Reset all permissions?",
+    "rolesResetTitle": "Reset all permissions?",
     "rolesResetConfirm": "Every role goes back to the default permissions. All your custom changes on this page are lost.",
     "roles": "Roles",
     "rolesDesc": "Configure what each role can access. Admin always has full access.",
@@ -839,28 +839,26 @@
     "allowances": {
       "button": "Allowances",
       "title": "Expense allowances",
-      "desc": "Travel to work and meal allowance. Paid for each work day; absence days don't count.",
-      "kmRate": "Rate per km",
+      "desc": "Travel to work (a fixed amount per day for each employee) and meal allowance. Paid for each work day; absence days don't count.",
       "mealRate": "Meal per day",
       "perDay": "€ / day",
       "minHours": "Minimum work hours per day",
       "minHoursHint": "A day counts as a work day when the employee has at least this many hours of work in Kimai (absences excluded). Weekend work counts too.",
-      "kmPerDay": "km per day",
-      "kmHint": "Kilometres paid for one day of coming to work (there and back). Without the meal tick, the employee gets no meal allowance.",
       "meal": "Meal",
       "travel": "Travel",
       "workDays": "Work days",
       "days": "days",
       "total": "Total allowances",
       "noMeal": "not entitled",
-      "rule": "Work day = a day with at least {{hours}} h of work (absences don't count)."
+      "rule": "Work day = a day with at least {{hours}} h of work (absences don't count).",
+      "travelPerDay": "Travel per day",
+      "travelHint": "Travel-to-work amount for one work day. Without the meal tick, the employee gets no meal allowance."
     },
     "settings": {
       "title": "Payroll hours settings",
       "desc": "Choose which Kimai activities are absences. All other hours count as work.",
       "activities": "Kimai activities",
-      "activitiesHint": "Pick a kind for each absence activity (e.g. Vacation, Sick leave, Holiday). The kinds become columns in the report.",
-      "onlyAbsences": "Absences only ({{count}})",
+      "activitiesHint": "Pick a kind for each absence activity (e.g. Vacation, Sick leave, Holiday); the kinds become columns in the report. Tick Column to also show any activity as its own column, for information only.",
       "noActivities": "No activities.",
       "moreActivities": "{{count}} more activities. Narrow the search.",
       "hidden": "hidden",
@@ -868,8 +866,14 @@
       "users": "Employees in the report",
       "usersHint": "Untick users who are not employees, e.g. the API user.",
       "hoursPerDay": "Hours per working day",
-      "hoursPerDayHint": "For the month's working hours: working days in the month × these hours."
-    }
+      "hoursPerDayHint": "For the month's working hours: working days in the month × these hours.",
+      "onlyMarked": "Set up only ({{count}})",
+      "activity": "Activity",
+      "showColumn": "Column",
+      "showColumnHint": "Show this activity as its own column in the report. Information only: the hours still count as work or absence.",
+      "countsAs": "Counts as"
+    },
+    "infoColumnHint": "Information only: these hours are already counted in work or an absence and change no total."
   },
   "pm": {
     "status": {
