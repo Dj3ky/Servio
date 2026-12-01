@@ -84,6 +84,7 @@ async function forbiddenError(res: Response, request: string): Promise<KimaiErro
 }
 
 async function kimaiRequest<T>(connection: KimaiConnection, method: string, path: string, body?: unknown): Promise<T> {
+  const request = `${method} /api${path.split('?')[0]}`;
   let res: Response;
   try {
     res = await fetch(`${connection.url}/api${path}`, {
@@ -99,18 +100,36 @@ async function kimaiRequest<T>(connection: KimaiConnection, method: string, path
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
-    const code = (err as { cause?: { code?: string } }).cause?.code;
-    throw new KimaiError(code && TLS_ERROR_CODES.has(code) ? 'errors.kimai_certificate' : 'errors.kimai_unavailable');
+    const e = err as { name?: string; message?: string; cause?: { code?: string; message?: string } };
+    const code = e.cause?.code;
+    if (code && TLS_ERROR_CODES.has(code)) throw new KimaiError('errors.kimai_certificate', 502, [`${request}: ${code}`]);
+    // Name the actual cause: a timeout, a refused or reset connection, a DNS failure...
+    const reason = e.name === 'TimeoutError'
+      ? `no answer within ${TIMEOUT_MS / 1000} s`
+      : [code, e.cause?.message ?? e.message].filter(Boolean).join(' ');
+    console.error(`[pm-kimai] ${request} failed: ${reason}`);
+    throw new KimaiError('errors.kimai_unavailable', 502, [`${request}: ${reason}`]);
   }
 
   if (res.status === 401) throw new KimaiError('errors.kimai_unauthorized');
-  const request = `${method} /api${path.split('?')[0]}`;
   if (res.status === 403) throw await forbiddenError(res, request);
   if (res.status === 404) throw new KimaiError('errors.kimai_not_found', 404, [`${request}: HTTP 404`]);
   if (res.status >= 300 && res.status < 400) {
     throw new KimaiError('errors.kimai_invalid_response', 502, [`${request}: HTTP ${res.status} -> ${res.headers.get('location') ?? '?'}`]);
   }
-  if (res.status >= 500) throw new KimaiError('errors.kimai_unavailable');
+  if (res.status >= 500) {
+    // Kimai's JSON error carries its own message; a proxy's HTML page is cut to a short excerpt
+    const text = (await res.text().catch(() => '')).trim();
+    let message: string | undefined;
+    try {
+      message = (JSON.parse(text) as { message?: string }).message;
+    } catch {
+      message = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) || undefined;
+    }
+    const detail = `${request}: HTTP ${res.status}${message ? `, ${message}` : ''}`;
+    console.error(`[pm-kimai] ${detail}`);
+    throw new KimaiError('errors.kimai_unavailable', 502, [detail]);
+  }
 
   const text = await res.text();
   let data: unknown;
