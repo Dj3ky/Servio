@@ -13,6 +13,7 @@ import pmMeetingsRoutes from './routes/pm-meetings';
 import pmReportsRoutes from './routes/pm-reports';
 import pmTasksRoutes from './routes/pm-tasks';
 import pmKimaiRoutes from './routes/pm-kimai';
+import pmPayrollRoutes from './routes/pm-payroll';
 import { startTaskReminders } from './taskNotifications';
 import { startKimaiSync } from './kimaiHours';
 
@@ -205,6 +206,8 @@ async function ensurePmTables() {
     await db.execute(sql`CREATE INDEX IF NOT EXISTS pm_project_notes_project_idx ON pm_project_notes(project_id)`);
     // From migration 0026
     await db.execute(sql`ALTER TABLE pm_projects ADD COLUMN IF NOT EXISTS billing_closed BOOLEAN NOT NULL DEFAULT false`);
+    // From migration 0027
+    await db.execute(sql`ALTER TABLE pm_kimai_config ADD COLUMN IF NOT EXISTS payroll_config JSONB`);
     console.log('[pm-extension] Tables ensured.');
   } catch (err) {
     console.error('[pm-extension] Failed to ensure tables:', err);
@@ -304,5 +307,6 @@ router.use('/meetings', requireExtension, pmMeetingsRoutes);
 router.use('/reports', requireExtension, pmReportsRoutes);
 router.use('/tasks', requireExtension, pmTasksRoutes);
 router.use('/kimai', requireExtension, pmKimaiRoutes);
+router.use('/payroll', requireExtension, pmPayrollRoutes);
 
 export default router;

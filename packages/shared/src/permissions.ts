@@ -34,6 +34,10 @@ export const permissions = {
     labourCost: r('admin'),
     reports: r('admin', 'manager', 'technician', 'project_manager'),
   },
+  // Monthly hours and absences per employee from Kimai, for the accountant's payroll (Projects extension)
+  payroll: {
+    access: r('admin', 'accountant'),
+  },
   changelog: {
     access: r('admin', 'manager', 'accountant', 'technician', 'project_manager'),
     manage: r('admin'),

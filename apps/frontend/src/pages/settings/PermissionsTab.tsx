@@ -88,6 +88,8 @@ export function PermissionsTab() {
       { section: 'projects', action: 'delete', label: p('projectsDelete'), requires: 'projects.access' },
       { section: 'projects', action: 'reports', label: p('projectsReports'), hint: p('projectsReportsHint'), requires: 'projects.access' },
       { section: 'projects', action: 'labourCost', label: p('projectsLabourCost'), hint: p('projectsLabourCostHint'), requires: 'projects.access' },
+      // Separate from projects.access: the accountant needs the report without seeing projects
+      { section: 'payroll', action: 'access', label: p('payrollAccess'), hint: p('payrollAccessHint') },
     ]},
     { key: 'changelog', label: p('changelog'), extensionEnabled: changelogEnabled, rows: [
       { section: 'changelog', action: 'access', label: p('changelogAccess') },

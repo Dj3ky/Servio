@@ -2,7 +2,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   LayoutDashboard, FileText, Receipt, BarChart3, Settings, Users, ClipboardList, X, CalendarRange, KeyRound,
-  FolderKanban, CalendarCheck, PieChart, History, ListTodo,
+  FolderKanban, CalendarCheck, PieChart, History, ListTodo, Clock,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useCan, usePermissionsStore } from '@/stores/permissionsStore';
@@ -58,6 +58,7 @@ const pmItems: NavItem[] = [
   { labelKey: 'nav.pmMyTasks', icon: ListTodo, path: '/pm/tasks', permKey: 'projects.access' },
   { labelKey: 'nav.pmMeetings', icon: CalendarCheck, path: '/pm/meetings', permKey: 'projects.access' },
   { labelKey: 'nav.pmReports', icon: PieChart, path: '/pm/reports', permKey: 'projects.reports' },
+  { labelKey: 'nav.pmPayroll', icon: Clock, path: '/pm/payroll', permKey: 'payroll.access' },
 ];
 
 const changelogItems: NavItem[] = [

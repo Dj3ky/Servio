@@ -152,6 +152,27 @@ export function kimaiSafeName(value: string): string {
   return value.replace(/[<>"=]/g, '').replace(/\s+/g, ' ').trim().slice(0, 150).trim();
 }
 
+// Payroll hours report: which Kimai activities are absences of which kind. Every other entry counts as work.
+// The order here is the column order in the report.
+export const payrollAbsenceTypes = ['vacation', 'sick_employer', 'sick_zzzs', 'holiday', 'special_leave', 'unpaid', 'other'] as const;
+export type PayrollAbsenceType = typeof payrollAbsenceTypes[number];
+
+export const payrollSettingsSchema = z.object({
+  absenceActivities: z.array(z.object({
+    activityId: z.number().int().positive(),
+    type: z.enum(payrollAbsenceTypes),
+  })).max(2000)
+    .refine((list) => new Set(list.map((a) => a.activityId)).size === list.length),
+  // Kimai users left out of the report, e.g. the API user
+  excludedUserIds: z.array(z.number().int().positive()).max(2000),
+  // Working hours per weekday, for the month's working hours (fond ur)
+  hoursPerDay: z.number().min(1).max(12),
+});
+
+export type PayrollSettings = z.infer<typeof payrollSettingsSchema>;
+
+export const PAYROLL_DEFAULT_SETTINGS: PayrollSettings = { absenceActivities: [], excludedUserIds: [], hoursPerDay: 8 };
+
 export type CreatePmCustomer = z.infer<typeof createPmCustomerSchema>;
 export type UpdatePmCustomer = z.infer<typeof updatePmCustomerSchema>;
 export type CreatePmProject = z.infer<typeof createPmProjectSchema>;

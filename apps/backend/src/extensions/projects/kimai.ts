@@ -39,7 +39,7 @@ export interface KimaiTimesheet {
   rate?: number | null;
   internalRate?: number | null;
   user: number | { id: number; alias?: string | null; username?: string | null };
-  activity?: number | { name?: string | null } | null;
+  activity?: number | { id?: number; name?: string | null } | null;
   project?: number | { id: number };
 }
 
@@ -178,6 +178,24 @@ export async function sumKimaiProjectSeconds(connection: KimaiConnection, projec
 export async function countKimaiTimesheetUsers(connection: KimaiConnection): Promise<number> {
   const sample = await kimaiRequest<KimaiTimesheet[]>(connection, 'GET', `/timesheets?user=all&size=${TIMESHEET_PAGE_SIZE}`);
   return new Set(sample.map((t) => (typeof t.user === 'object' ? t.user.id : t.user))).size;
+}
+
+export interface KimaiUser { id: number; username: string; alias?: string | null; enabled?: boolean; }
+export interface KimaiActivity { id: number; name: string; visible?: boolean; parentTitle?: string | null; }
+
+// Active users only. Kimai needs the view_user permission for this, which a plain API user may not have.
+export function listKimaiUsers(connection: KimaiConnection) {
+  return kimaiRequest<KimaiUser[]>(connection, 'GET', '/users?visible=1&orderBy=username');
+}
+
+// Global and project activities, including hidden ones, so an absence activity can always be found
+export function listKimaiActivities(connection: KimaiConnection) {
+  return kimaiRequest<KimaiActivity[]>(connection, 'GET', '/activities?visible=3&orderBy=name');
+}
+
+// Everyone's finished entries that start between these days (YYYY-MM-DD, both included), in the token user's time zone
+export function listKimaiTimesheetsBetween(connection: KimaiConnection, from: string, to: string) {
+  return readFinishedTimesheets(connection, `begin=${from}T00:00:00&end=${to}T23:59:59&full=1`);
 }
 
 export function listKimaiCustomers(connection: KimaiConnection) {

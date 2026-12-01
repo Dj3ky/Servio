@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, uuid, boolean, date, numeric, integer, serial, unique, uniqueIndex } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, uuid, boolean, date, numeric, integer, serial, unique, uniqueIndex, jsonb } from 'drizzle-orm/pg-core';
 import { users } from '../../db/schema/users';
 
 export const pmCustomers = pgTable('pm_customers', {
@@ -140,6 +140,8 @@ export const pmKimaiConfig = pgTable('pm_kimai_config', {
   tokenEncrypted: text('token_encrypted').notNull(),
   // Normal Kimai rates hold the real costs here, so a cost equal to the rate is not suspicious
   ratesAreCosts: boolean('rates_are_costs').notNull().default(false),
+  // Payroll hours report settings (PayrollSettings): absence activities, left-out users, hours per day
+  payrollConfig: jsonb('payroll_config'),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
 

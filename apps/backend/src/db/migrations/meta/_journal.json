@@ -191,5 +191,12 @@
       "tag": "0026_pm_billing_closed",
       "breakpoints": true
     }
+    ,{
+      "idx": 27,
+      "version": "7",
+      "when": 1782316800000,
+      "tag": "0027_pm_payroll_config",
+      "breakpoints": true
+    }
   ]
 }
