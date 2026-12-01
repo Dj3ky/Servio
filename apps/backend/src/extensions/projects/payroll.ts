@@ -133,10 +133,10 @@ export async function buildPayrollReport(year: number, month: number): Promise<P
 
   const timesheets = await listKimaiTimesheetsBetween(connection, from, to);
   // Current names for the info columns, also when an activity has no entries this month.
-  // A project activity is named with its project ("Teren – Obnova šole"); a global one by itself.
+  // A project activity is named by its project only; a global activity has no project, so it keeps its own name.
   const infoIds = settings.infoActivityIds;
   const activityNames = infoIds.length > 0
-    ? new Map((await listKimaiActivities(connection)).map((a) => [a.id, a.parentTitle ? `${a.name} – ${a.parentTitle}` : a.name]))
+    ? new Map((await listKimaiActivities(connection)).map((a) => [a.id, a.parentTitle || a.name]))
     : new Map<number, string>();
   const infoColumns = infoIds.map((id) => ({ activityId: id, name: activityNames.get(id) ?? `#${id}` }));
   const infoIndex = new Map(infoIds.map((id, i) => [id, i]));
