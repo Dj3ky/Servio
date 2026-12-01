@@ -199,10 +199,10 @@ export default function PayrollPage() {
                     {columns.map(c => (
                       <th
                         key={c.key}
-                        className={cn('text-right font-medium px-3 py-2 whitespace-nowrap', c.info && 'italic')}
+                        className={cn('text-right font-medium px-3 py-2', c.info ? 'italic max-w-[12rem]' : 'whitespace-nowrap')}
                         title={c.info ? t('payroll.infoColumnHint') : undefined}
                       >
-                        {c.label}{c.info && <span className="ml-1 text-[10px] not-italic font-normal">(info)</span>}
+                        {c.label}
                       </th>
                     ))}
                     <th className="text-right font-medium px-3 py-2">{t('payroll.total')}</th>

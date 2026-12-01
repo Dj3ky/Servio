@@ -132,10 +132,11 @@ export async function buildPayrollReport(year: number, month: number): Promise<P
   const monthPrefix = `${year}-${pad(month)}-`;
 
   const timesheets = await listKimaiTimesheetsBetween(connection, from, to);
-  // Current names for the info columns, also when an activity has no entries this month
+  // Current names for the info columns, also when an activity has no entries this month.
+  // A project activity is named with its project ("Teren – Obnova šole"); a global one by itself.
   const infoIds = settings.infoActivityIds;
   const activityNames = infoIds.length > 0
-    ? new Map((await listKimaiActivities(connection)).map((a) => [a.id, a.name]))
+    ? new Map((await listKimaiActivities(connection)).map((a) => [a.id, a.parentTitle ? `${a.name} – ${a.parentTitle}` : a.name]))
     : new Map<number, string>();
   const infoColumns = infoIds.map((id) => ({ activityId: id, name: activityNames.get(id) ?? `#${id}` }));
   const infoIndex = new Map(infoIds.map((id, i) => [id, i]));
@@ -238,8 +239,7 @@ const i18n = {
     workDaysRule: 'Dan dela = dan z najmanj {h} h dela (odsotnosti se ne štejejo).',
     travel: 'Prevoz na delo',
     meal: 'Prehrana med delom',
-    infoMark: '(info)',
-    infoNote: 'Stolpci z oznako (info) so le v vednost: te ure so že vštete v delo ali odsotnost in ne spremenijo nobenega seštevka.',
+    infoNote: 'Stolpci {names} so le v vednost: te ure so že vštete v delo ali odsotnost in ne spremenijo nobenega seštevka.',
     allowancesTotal: 'Skupaj povračila',
     noMeal: 'ni upravičen',
     days: 'dni',
@@ -276,8 +276,7 @@ const i18n = {
     workDaysRule: 'Work day = a day with at least {h} h of work (absences don\'t count).',
     travel: 'Travel to work',
     meal: 'Meal allowance',
-    infoMark: '(info)',
-    infoNote: 'Columns marked (info) are for information only: these hours are already counted in work or an absence and change no total.',
+    infoNote: 'The columns {names} are for information only: these hours are already counted in work or an absence and change no total.',
     allowancesTotal: 'Total allowances',
     noMeal: 'not entitled',
     days: 'days',
@@ -327,13 +326,15 @@ function columns(report: PayrollReport, t: ReturnType<typeof textFor>): Column[]
   const column = (label: string, day: Column['day'], emp: Column['emp']): Column => ({ label, day, emp, all: sumAll(emp) });
   return [
     column(t.work, (d) => d.seconds.work, (e) => e.totals.work),
-    ...report.infoColumns.map((c, i) => column(`${c.name} ${t.infoMark}`, (d) => d.info[i], (e) => e.info[i])),
+    ...report.infoColumns.map((c, i) => column(c.name, (d) => d.info[i], (e) => e.info[i])),
     ...report.types.map((type) => column(t.types[type], (d) => d.seconds[type], (e) => e.totals[type])),
   ];
 }
 
 function infoNote(report: PayrollReport, t: ReturnType<typeof textFor>) {
-  return report.infoColumns.length > 0 ? t.infoNote : '';
+  // Names the columns, since nothing in their header marks them as information only
+  const names = report.infoColumns.map((c) => `»${c.name}«`).join(', ');
+  return report.infoColumns.length > 0 ? t.infoNote.replace('{names}', names) : '';
 }
 
 function allowanceRule(report: PayrollReport, t: ReturnType<typeof textFor>) {
