@@ -846,6 +846,25 @@
       "unpaid": "Neplačana odsotnost",
       "other": "Druga odsotnost"
     },
+    "allowances": {
+      "button": "Povračila",
+      "title": "Povračila stroškov",
+      "desc": "Prevoz na delo in prehrana med delom. Obračunata se za vsak dan dela; dnevi odsotnosti se ne štejejo.",
+      "kmRate": "Cena na km",
+      "mealRate": "Prehrana na dan",
+      "perDay": "€ / dan",
+      "minHours": "Najmanj ur dela na dan",
+      "minHoursHint": "Dan se šteje kot dan dela, ko ima zaposleni v Kimai vsaj toliko ur dela (brez odsotnosti). Velja tudi za delo ob sobotah in nedeljah.",
+      "kmPerDay": "km na dan",
+      "kmHint": "Kilometri, ki se plačajo za en dan prihoda na delo (tja in nazaj). Brez kljukice pri prehrani zaposleni ne prejme povračila za prehrano.",
+      "meal": "Prehrana",
+      "travel": "Prevoz",
+      "workDays": "Dni dela",
+      "days": "dni",
+      "total": "Skupaj povračila",
+      "noMeal": "ni upravičen",
+      "rule": "Dan dela = dan z najmanj {{hours}} h dela (odsotnosti se ne štejejo)."
+    },
     "settings": {
       "title": "Nastavitve obračuna ur",
       "desc": "Določite, katere aktivnosti v Kimai so odsotnosti. Vse ostale ure se štejejo kot delo.",

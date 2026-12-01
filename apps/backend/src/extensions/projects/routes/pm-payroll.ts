@@ -1,12 +1,12 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { payrollSettingsSchema } from '@servio/shared';
+import { payrollAllowancesSchema, payrollSettingsSchema } from '@servio/shared';
 import { db } from '../../../db';
 import { pmKimaiConfig } from '../schema';
 import { requireRole } from '../../../middleware/role';
 import { createAuditLog, diffRecords } from '../../../utils/audit';
 import { KimaiError, listKimaiActivities, listKimaiUsers, requireKimaiConnection } from '../kimai';
-import { buildPayrollReport, generatePayrollPdf, generatePayrollXlsx, loadPayrollSettings, payrollFilename } from '../payroll';
+import { buildPayrollReport, generatePayrollPdf, generatePayrollXlsx, loadPayrollAllowances, loadPayrollSettings, payrollFilename } from '../payroll';
 
 // Payroll hours report for the accountant: monthly work and absence hours per employee, from Kimai
 
@@ -75,6 +75,44 @@ router.put('/settings', requireRole('settings', 'manage'), handle(async (req, re
     action: 'update',
     entityType: 'settings',
     payload: { section: 'payroll', changes: diffRecords(flat(before), flat(parsed.data), ['absenceActivities', 'excludedUserIds', 'hoursPerDay']) },
+    req,
+  });
+  res.json({ success: true });
+}));
+
+// --- Travel and meal allowances (set by the accountant, so payroll access is enough) ---
+
+router.get('/allowances', requireRole('payroll', 'access'), handle(async (_req, res) => {
+  res.json(await loadPayrollAllowances());
+}));
+
+router.put('/allowances', requireRole('payroll', 'access'), handle(async (req, res) => {
+  const parsed = payrollAllowancesSchema.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: 'errors.validation', details: parsed.error.flatten().fieldErrors }); return; }
+
+  // One entry per person; the last one wins
+  const employees = [...new Map(parsed.data.employees.map((e) => [e.kimaiUserId, e])).values()];
+  const next = { ...parsed.data, employees };
+
+  const before = await loadPayrollAllowances();
+  const [updated] = await db.update(pmKimaiConfig)
+    .set({ payrollAllowances: next, updatedAt: new Date() })
+    .returning({ id: pmKimaiConfig.id });
+  if (!updated) throw new KimaiError('errors.kimai_not_configured', 409);
+
+  const flat = (a: typeof before) => ({
+    kmRate: a.kmRate,
+    mealRate: a.mealRate,
+    minHoursForDay: a.minHoursForDay,
+    employees: [...a.employees].sort((x, y) => x.kimaiUserId - y.kimaiUserId)
+      .map((e) => `${e.kimaiUserId}:${e.kmPerDay}km${e.meal ? '' : ':no-meal'}`).join(', '),
+  });
+  await createAuditLog({
+    userId: req.auth!.userId,
+    userEmail: req.auth!.email,
+    action: 'update',
+    entityType: 'settings',
+    payload: { section: 'payroll_allowances', changes: diffRecords(flat(before), flat(next), ['kmRate', 'mealRate', 'minHoursForDay', 'employees']) },
     req,
   });
   res.json({ success: true });

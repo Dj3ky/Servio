@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { AlertTriangle, ChevronDown, ChevronRight, FileSpreadsheet, FileText, RefreshCw, Settings2 } from 'lucide-react';
+import { AlertTriangle, Car, ChevronDown, ChevronRight, FileSpreadsheet, FileText, RefreshCw, Settings2 } from 'lucide-react';
 import type { PayrollAbsenceType } from '@servio/shared';
 import { api } from '@/lib/api';
 import { cn, getMonthName } from '@/lib/utils';
@@ -13,10 +13,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DocumentPreviewDialog, type PreviewableDocument } from '../DocumentPreview';
 import { kimaiErrorMessage } from '../kimai';
 import { PayrollSettingsDialog } from '../payroll/PayrollSettingsDialog';
+import { PayrollAllowancesDialog } from '../payroll/PayrollAllowancesDialog';
 
 type Totals = { work: number } & Record<PayrollAbsenceType, number>;
 interface PayrollDay { date: string; weekday: number; seconds: Totals }
-interface PayrollEmployee { kimaiUserId: number; name: string; totals: Totals; totalSeconds: number; days: PayrollDay[] }
+interface PayrollAllowance {
+  workDays: number; kmPerDay: number; km: number; travel: number; meal: boolean; mealDays: number; mealAmount: number; total: number;
+}
+interface PayrollEmployee { kimaiUserId: number; name: string; totals: Totals; totalSeconds: number; days: PayrollDay[]; allowance: PayrollAllowance }
 interface PayrollReport {
   year: number;
   month: number;
@@ -25,8 +29,12 @@ interface PayrollReport {
   expectedSeconds: number;
   types: PayrollAbsenceType[];
   employees: PayrollEmployee[];
+  rates: { kmRate: number; mealRate: number; minHoursForDay: number };
   usersFromEntriesOnly: boolean;
 }
+
+const eur = (v: number) => v.toLocaleString('sl-SI', { style: 'currency', currency: 'EUR' });
+const num = (v: number) => v.toLocaleString('sl-SI', { maximumFractionDigits: 4 });
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -61,6 +69,7 @@ export default function PayrollPage() {
   const [{ year, month }, setPeriod] = useState(previousMonth);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [allowancesOpen, setAllowancesOpen] = useState(false);
   const [preview, setPreview] = useState<PreviewableDocument | null>(null);
 
   const thisYear = new Date().getFullYear();
@@ -124,6 +133,9 @@ export default function PayrollPage() {
             <FileText className="h-4 w-4 mr-2 text-red-600" />
             {exportFile.isPending && exportFile.variables === 'pdf' ? t('common.loading') : 'PDF'}
           </Button>
+          <Button variant="outline" disabled={!report} onClick={() => setAllowancesOpen(true)}>
+            <Car className="h-4 w-4 mr-2" />{t('payroll.allowances.button')}
+          </Button>
           {canConfigure && (
             <Button variant="outline" size="icon" title={t('payroll.settings.title')} onClick={() => setSettingsOpen(true)}>
               <Settings2 className="h-4 w-4" />
@@ -172,12 +184,15 @@ export default function PayrollPage() {
                     {columns.map(c => <th key={c.key} className="text-right font-medium px-3 py-2 whitespace-nowrap">{c.label}</th>)}
                     <th className="text-right font-medium px-3 py-2">{t('payroll.total')}</th>
                     <th className="text-right font-medium px-3 py-2">{t('payroll.expected')}</th>
-                    <th className="text-right font-medium px-4 py-2">{t('payroll.difference')}</th>
+                    <th className="text-right font-medium px-3 py-2">{t('payroll.difference')}</th>
+                    <th className="text-right font-medium px-3 py-2 border-l whitespace-nowrap">{t('payroll.allowances.workDays')}</th>
+                    <th className="text-right font-medium px-3 py-2">{t('payroll.allowances.travel')}</th>
+                    <th className="text-right font-medium px-4 py-2">{t('payroll.allowances.meal')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {report.employees.length === 0 && (
-                    <tr><td colSpan={columns.length + 4} className="px-4 py-6 text-center text-muted-foreground">{t('payroll.noEmployees')}</td></tr>
+                    <tr><td colSpan={columns.length + 7} className="px-4 py-6 text-center text-muted-foreground">{t('payroll.noEmployees')}</td></tr>
                   )}
                   {report.employees.map(e => {
                     const open = expanded === e.kimaiUserId;
@@ -197,14 +212,20 @@ export default function PayrollPage() {
                           {columns.map(c => <td key={c.key} className="text-right px-3 py-2 tabular-nums">{fmt(e.totals[c.key])}</td>)}
                           <td className="text-right px-3 py-2 tabular-nums font-semibold">{fmt(e.totalSeconds)}</td>
                           <td className="text-right px-3 py-2 tabular-nums text-muted-foreground">{fmt(expected)}</td>
-                          <td className={cn('text-right px-4 py-2 tabular-nums font-semibold', diff > 0 && 'text-green-600', diff < 0 && 'text-destructive')}>
+                          <td className={cn('text-right px-3 py-2 tabular-nums font-semibold', diff > 0 && 'text-green-600', diff < 0 && 'text-destructive')}>
                             {fmtDiff(diff)}
                           </td>
+                          <td className="text-right px-3 py-2 tabular-nums border-l">{e.allowance.workDays}</td>
+                          <td className="text-right px-3 py-2 tabular-nums">{eur(e.allowance.travel)}</td>
+                          <td className="text-right px-4 py-2 tabular-nums">{e.allowance.meal ? eur(e.allowance.mealAmount) : '—'}</td>
                         </tr>
                         {open && (
                           <tr className="border-b bg-muted/20">
-                            <td colSpan={columns.length + 4} className="px-4 py-3">
-                              <DaysTable employee={e} columns={columns} weekdays={t('payroll.weekdays').split(',')} />
+                            <td colSpan={columns.length + 7} className="px-4 py-3">
+                              <div className="flex flex-wrap items-start gap-8">
+                                <DaysTable employee={e} columns={columns} weekdays={t('payroll.weekdays').split(',')} />
+                                <AllowanceBox allowance={e.allowance} rates={report.rates} />
+                              </div>
                             </td>
                           </tr>
                         )}
@@ -221,7 +242,43 @@ export default function PayrollPage() {
       <p className="text-xs text-muted-foreground">{t('payroll.note')}</p>
 
       {canConfigure && <PayrollSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
+      {report && <PayrollAllowancesDialog open={allowancesOpen} onClose={() => setAllowancesOpen(false)} employees={report.employees} />}
       <DocumentPreviewDialog doc={preview} onClose={() => setPreview(null)} />
+    </div>
+  );
+}
+
+function AllowanceBox({ allowance: a, rates }: { allowance: PayrollAllowance; rates: PayrollReport['rates'] }) {
+  const { t } = useTranslation();
+  const days = t('payroll.allowances.days');
+  return (
+    <div className="rounded-md border bg-background p-3 text-sm min-w-[280px] space-y-1.5">
+      <div className="font-semibold">{t('payroll.allowances.title')}</div>
+      <div className="flex justify-between gap-6">
+        <span className="text-muted-foreground">{t('payroll.allowances.workDays')}</span>
+        <span className="tabular-nums">{a.workDays} {days}</span>
+      </div>
+      <div className="flex justify-between gap-6">
+        <span>
+          {t('payroll.allowances.travel')}
+          <span className="block text-xs text-muted-foreground">{a.workDays} × {num(a.kmPerDay)} km = {num(a.km)} km × {num(rates.kmRate)} €</span>
+        </span>
+        <span className="tabular-nums">{eur(a.travel)}</span>
+      </div>
+      <div className="flex justify-between gap-6">
+        <span>
+          {t('payroll.allowances.meal')}
+          <span className="block text-xs text-muted-foreground">
+            {a.meal ? `${a.mealDays} × ${num(rates.mealRate)} €` : t('payroll.allowances.noMeal')}
+          </span>
+        </span>
+        <span className="tabular-nums">{eur(a.mealAmount)}</span>
+      </div>
+      <div className="flex justify-between gap-6 border-t pt-1.5 font-semibold">
+        <span>{t('payroll.allowances.total')}</span>
+        <span className="tabular-nums">{eur(a.total)}</span>
+      </div>
+      <p className="text-xs text-muted-foreground">{t('payroll.allowances.rule', { hours: num(rates.minHoursForDay) })}</p>
     </div>
   );
 }

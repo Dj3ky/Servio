@@ -836,6 +836,25 @@
       "unpaid": "Unpaid leave",
       "other": "Other absence"
     },
+    "allowances": {
+      "button": "Allowances",
+      "title": "Expense allowances",
+      "desc": "Travel to work and meal allowance. Paid for each work day; absence days don't count.",
+      "kmRate": "Rate per km",
+      "mealRate": "Meal per day",
+      "perDay": "€ / day",
+      "minHours": "Minimum work hours per day",
+      "minHoursHint": "A day counts as a work day when the employee has at least this many hours of work in Kimai (absences excluded). Weekend work counts too.",
+      "kmPerDay": "km per day",
+      "kmHint": "Kilometres paid for one day of coming to work (there and back). Without the meal tick, the employee gets no meal allowance.",
+      "meal": "Meal",
+      "travel": "Travel",
+      "workDays": "Work days",
+      "days": "days",
+      "total": "Total allowances",
+      "noMeal": "not entitled",
+      "rule": "Work day = a day with at least {{hours}} h of work (absences don't count)."
+    },
     "settings": {
       "title": "Payroll hours settings",
       "desc": "Choose which Kimai activities are absences. All other hours count as work.",

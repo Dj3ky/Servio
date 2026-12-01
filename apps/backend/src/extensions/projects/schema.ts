@@ -142,6 +142,8 @@ export const pmKimaiConfig = pgTable('pm_kimai_config', {
   ratesAreCosts: boolean('rates_are_costs').notNull().default(false),
   // Payroll hours report settings (PayrollSettings): absence activities, left-out users, hours per day
   payrollConfig: jsonb('payroll_config'),
+  // Travel and meal allowances (PayrollAllowances), edited by the accountant
+  payrollAllowances: jsonb('payroll_allowances'),
   updatedAt: timestamp('updated_at').notNull().defaultNow(),
 });
 

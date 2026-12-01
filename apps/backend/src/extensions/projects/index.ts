@@ -208,6 +208,7 @@ async function ensurePmTables() {
     await db.execute(sql`ALTER TABLE pm_projects ADD COLUMN IF NOT EXISTS billing_closed BOOLEAN NOT NULL DEFAULT false`);
     // From migration 0027
     await db.execute(sql`ALTER TABLE pm_kimai_config ADD COLUMN IF NOT EXISTS payroll_config JSONB`);
+    await db.execute(sql`ALTER TABLE pm_kimai_config ADD COLUMN IF NOT EXISTS payroll_allowances JSONB`);
     console.log('[pm-extension] Tables ensured.');
   } catch (err) {
     console.error('[pm-extension] Failed to ensure tables:', err);
