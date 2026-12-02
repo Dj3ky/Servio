@@ -884,6 +884,12 @@
       "cumulative": "Running difference",
       "untilToday": "until today",
       "note": "Working hours = working days (Mon–Fri) × {{hours}} h; for the current month (*) only until today. Difference = total − working hours. Running difference = sum of differences since the start of the year."
+    },
+    "read": {
+      "reading": "Reading from Kimai …",
+      "ok": "Read from Kimai successfully: {{time}}",
+      "failed": "Reading from Kimai failed ({{time}}):",
+      "showingOlder": "Showing the data read at {{time}}."
     }
   },
   "pm": {

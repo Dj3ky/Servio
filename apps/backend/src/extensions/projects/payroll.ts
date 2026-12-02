@@ -353,7 +353,7 @@ const i18n = {
   sl: {
     title: 'Obračun ur',
     period: 'Obdobje',
-    generated: 'Ustvarjeno',
+    generated: 'Prebrano iz Kimai',
     employee: 'Zaposleni',
     work: 'Delo',
     total: 'Skupaj',
@@ -398,7 +398,7 @@ const i18n = {
   en: {
     title: 'Payroll hours',
     period: 'Period',
-    generated: 'Generated',
+    generated: 'Read from Kimai',
     employee: 'Employee',
     work: 'Work',
     total: 'Total',
@@ -458,6 +458,10 @@ const fmtDiff = (seconds: number) => {
 const fmtNum = (v: number, decimals = 2) => v.toLocaleString('sl-SI', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 const fmtEur = (v: number) => `${fmtNum(v)} €`;
 const fmtRate = (v: number) => `${v.toLocaleString('sl-SI', { minimumFractionDigits: 2, maximumFractionDigits: 4 })} €`;
+// Now, in Slovenian time whatever the server's time zone: the moment the export's hours were read from Kimai
+const readAtText = () => new Date().toLocaleString('sl-SI', {
+  timeZone: 'Europe/Ljubljana', day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit',
+});
 const fmtDate = (iso: string) => `${Number(iso.slice(8, 10))}. ${Number(iso.slice(5, 7))}. ${iso.slice(0, 4)}`;
 const periodText = (report: PayrollReport, t: ReturnType<typeof textFor>) => `${t.months[report.month - 1]} ${report.year}`;
 
@@ -541,9 +545,10 @@ export async function generatePayrollXlsx(report: PayrollReport, lang: string): 
   const hoursFormat = '0.00';
   const euroFormat = '#,##0.00 "€"';
 
+  const readAt = readAtText();
   const writeHeader = (sheet: ExcelJS.Worksheet, title: string) => {
     sheet.addRow([title]).font = { bold: true, size: 14 };
-    sheet.addRow([`${t.period}: ${periodText(report, t)}`, '', `${t.workingDays}: ${report.workingDays}`, '', `${t.expected}: ${hours(report.expectedSeconds)} h`]);
+    sheet.addRow([`${t.period}: ${periodText(report, t)}`, '', `${t.workingDays}: ${report.workingDays}`, '', `${t.expected}: ${hours(report.expectedSeconds)} h`, '', `${t.generated}: ${readAt}`]);
     sheet.addRow([]);
   };
   const styleHeaderRow = (row: ExcelJS.Row) => {
@@ -698,8 +703,7 @@ export async function generatePayrollPdf(report: PayrollReport, lang: string): P
   const cols = columns(report, t);
   const s = await db.query.settings.findFirst();
   const appName = s?.appName ?? 'Servio';
-  const now = new Date();
-  const generated = `${now.getDate()}. ${now.getMonth() + 1}. ${now.getFullYear()}`;
+  const generated = readAtText();
   const R = 'class="num"';
   const diffCell = (seconds: number) => {
     const v = hours(seconds);
@@ -788,11 +792,11 @@ export async function generatePayrollPdf(report: PayrollReport, lang: string): P
 
 type YearMonthHours = PayrollYearEmployee['months'][number];
 
+// No absence columns in the year view (the user's choice); absence hours still count in the total
 function yearColumns(report: PayrollYearReport, t: ReturnType<typeof textFor>) {
   return [
     { label: t.work, of: (m: YearMonthHours) => m.totals.work },
     ...report.infoColumns.map((c, i) => ({ label: c.name, of: (m: YearMonthHours) => m.info[i] })),
-    ...report.types.map((type) => ({ label: t.types[type], of: (m: YearMonthHours) => m.totals[type] })),
   ];
 }
 
@@ -829,9 +833,10 @@ export async function generatePayrollYearXlsx(report: PayrollYearReport, lang: s
   const diffFormat = '+0.00;[Red]-0.00;0.00';
   const expectedYear = report.months.reduce((s, m) => s + m.expectedSeconds, 0);
 
+  const readAt = readAtText();
   const writeHeader = (sheet: ExcelJS.Worksheet, title: string) => {
     sheet.addRow([title]).font = { bold: true, size: 14 };
-    sheet.addRow([`${t.year}: ${report.year}`, '', `${t.expected}: ${hours(expectedYear)} h`]);
+    sheet.addRow([`${t.year}: ${report.year}`, '', `${t.expected}: ${hours(expectedYear)} h`, '', `${t.generated}: ${readAt}`]);
     sheet.addRow([]);
   };
   const styleHeaderRow = (row: ExcelJS.Row) => {
@@ -906,8 +911,7 @@ export async function generatePayrollYearPdf(report: PayrollYearReport, lang: st
   const cols = yearColumns(report, t);
   const s = await db.query.settings.findFirst();
   const appName = s?.appName ?? 'Servio';
-  const now = new Date();
-  const generated = `${now.getDate()}. ${now.getMonth() + 1}. ${now.getFullYear()}`;
+  const generated = readAtText();
   const expectedYear = report.months.reduce((sum, m) => sum + m.expectedSeconds, 0);
   const R = 'class="num"';
   const diffCell = (seconds: number, strong = false) => {

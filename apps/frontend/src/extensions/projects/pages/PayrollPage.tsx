@@ -7,6 +7,7 @@ import { AlertTriangle, CalendarDays, CalendarRange, Car, ChevronDown, ChevronRi
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { underlineTabsList, underlineTabsTrigger } from '@/components/ui/tab-styles';
 import { PayrollYearView } from '../payroll/PayrollYearView';
+import { KimaiReadStatus } from '../payroll/KimaiReadStatus';
 import type { PayrollAbsenceType } from '@servio/shared';
 import { api } from '@/lib/api';
 import { cn, getMonthName } from '@/lib/utils';
@@ -120,7 +121,7 @@ function MonthlyPayroll() {
   const years = Array.from({ length: 6 }, (_, i) => thisYear - i);
   const query = `year=${year}&month=${month}`;
 
-  const { data: report, error, isFetching, refetch } = useQuery<PayrollReport>({
+  const { data: report, error, isFetching, refetch, dataUpdatedAt, errorUpdatedAt } = useQuery<PayrollReport>({
     queryKey: ['pm-payroll', year, month],
     queryFn: () => api.get(`/pm/payroll/report?${query}`),
     retry: false,
@@ -190,7 +191,9 @@ function MonthlyPayroll() {
         </div>
       </div>
 
-      {error && (
+      <KimaiReadStatus dataUpdatedAt={dataUpdatedAt} errorUpdatedAt={errorUpdatedAt} error={error} isFetching={isFetching} hasData={!!report} />
+
+      {error && !report && (
         <Card><CardContent className="py-6 text-sm text-destructive">{kimaiErrorMessage(error, t)}</CardContent></Card>
       )}
 

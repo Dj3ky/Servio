@@ -11,6 +11,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DocumentPreviewDialog, type PreviewableDocument } from '../DocumentPreview';
 import { kimaiErrorMessage } from '../kimai';
+import { KimaiReadStatus } from './KimaiReadStatus';
 
 type Totals = { work: number } & Record<PayrollAbsenceType, number>;
 // expectedSeconds is 0 for months before someone joined or after they left
@@ -57,7 +58,7 @@ export function PayrollYearView() {
   const [expanded, setExpanded] = useState<number | null>(null);
   const [preview, setPreview] = useState<PreviewableDocument | null>(null);
 
-  const { data: report, error, isFetching, refetch } = useQuery<YearReport>({
+  const { data: report, error, isFetching, refetch, dataUpdatedAt, errorUpdatedAt } = useQuery<YearReport>({
     queryKey: ['pm-payroll-year', year],
     queryFn: () => api.get(`/pm/payroll/year?year=${year}`),
     retry: false,
@@ -83,7 +84,7 @@ export function PayrollYearView() {
   const columns: Column[] = [
     { key: 'work', label: t('payroll.work'), info: false, of: m => m.totals.work },
     ...(report?.infoColumns ?? []).map((c, i) => ({ key: `info-${c.activityId}`, label: c.name, info: true, of: (m: MonthHours) => m.info[i] })),
-    ...(report?.types ?? []).map(type => ({ key: type, label: t(`payroll.types.${type}`), info: false, of: (m: MonthHours) => m.totals[type] })),
+    // No absence columns here; absence hours still count in the total
   ];
 
   const months = report?.months ?? [];
@@ -110,7 +111,9 @@ export function PayrollYearView() {
         </Button>
       </div>
 
-      {error && <Card><CardContent className="py-6 text-sm text-destructive">{kimaiErrorMessage(error, t)}</CardContent></Card>}
+      <KimaiReadStatus dataUpdatedAt={dataUpdatedAt} errorUpdatedAt={errorUpdatedAt} error={error} isFetching={isFetching} hasData={!!report} />
+
+      {error && !report && <Card><CardContent className="py-6 text-sm text-destructive">{kimaiErrorMessage(error, t)}</CardContent></Card>}
 
       {report?.usersFromEntriesOnly && (
         <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-3 py-2 text-sm">
