@@ -83,8 +83,7 @@ export function PayrollYearView() {
 
   const columns: Column[] = [
     { key: 'work', label: t('payroll.work'), info: false, of: m => m.totals.work },
-    ...(report?.infoColumns ?? []).map((c, i) => ({ key: `info-${c.activityId}`, label: c.name, info: true, of: (m: MonthHours) => m.info[i] })),
-    // No absence columns here; absence hours still count in the total
+    // Work only: no absence or info columns in the year view. Absence hours still count in the total.
   ];
 
   const months = report?.months ?? [];

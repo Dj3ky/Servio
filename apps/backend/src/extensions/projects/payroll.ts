@@ -792,12 +792,10 @@ export async function generatePayrollPdf(report: PayrollReport, lang: string): P
 
 type YearMonthHours = PayrollYearEmployee['months'][number];
 
-// No absence columns in the year view (the user's choice); absence hours still count in the total
-function yearColumns(report: PayrollYearReport, t: ReturnType<typeof textFor>) {
-  return [
-    { label: t.work, of: (m: YearMonthHours) => m.totals.work },
-    ...report.infoColumns.map((c, i) => ({ label: c.name, of: (m: YearMonthHours) => m.info[i] })),
-  ];
+// The year view shows work only (the user's choice): no absence or info columns.
+// Absence hours still count in the total, so the difference stays right.
+function yearColumns(_report: PayrollYearReport, t: ReturnType<typeof textFor>) {
+  return [{ label: t.work, of: (m: YearMonthHours) => m.totals.work }];
 }
 
 const monthLabel = (m: PayrollYearMonth, t: ReturnType<typeof textFor>, short = false) => {
@@ -859,7 +857,6 @@ export async function generatePayrollYearXlsx(report: PayrollYearReport, lang: s
   }
   summary.addRow([]);
   summary.addRow([t.yearNote.replace('{h}', String(report.hoursPerDay))]).font = { italic: true, size: 9 };
-  if (infoNote(report, t)) summary.addRow([infoNote(report, t)]).font = { italic: true, size: 9 };
   if (report.usersFromEntriesOnly) summary.addRow([t.usersNote]).font = { italic: true, size: 9, color: { argb: 'FFB45309' } };
   summary.getColumn(1).width = 28;
   const monthCount = report.months.length;
@@ -966,7 +963,6 @@ export async function generatePayrollYearPdf(report: PayrollYearReport, lang: st
         <tbody>${summaryRows}</tbody>
       </table>
       <p class="note">${h(t.yearNote.replace('{h}', String(report.hoursPerDay)))}</p>
-      ${infoNote(report, t) ? `<p class="note">${h(infoNote(report, t))}</p>` : ''}
       ${report.usersFromEntriesOnly ? `<p class="warn">${h(t.usersNote)}</p>` : ''}
     </section>
     <section class="page-break">
