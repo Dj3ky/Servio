@@ -12,7 +12,15 @@ import {
 } from '@servio/shared';
 import { db } from '../../db';
 import { pmKimaiConfig } from './schema';
-import { KimaiError, listKimaiActivities, listKimaiTimesheetsBetween, listKimaiUsers, requireKimaiConnection } from './kimai';
+import {
+  KimaiError,
+  listKimaiActivities,
+  listKimaiTimesheetsBetween,
+  listKimaiUsers,
+  requireKimaiConnection,
+  type KimaiConnection,
+  type KimaiTimesheet,
+} from './kimai';
 import { escapeHtml as h } from './projectSheet';
 
 // Monthly hours per employee for the accountant's payroll: work, each kind of absence, and the
@@ -117,36 +125,66 @@ function allowanceFor(days: PayrollDay[], rates: PayrollAllowances, own: Payroll
   return { workDays, travelPerDay, travel, meal, mealDays, mealAmount, total: cents(travel + mealAmount) };
 }
 
-export async function buildPayrollReport(year: number, month: number): Promise<PayrollReport> {
-  const connection = await requireKimaiConnection();
+// Settings and Kimai lists shared by every month of a report
+interface PayrollContext {
+  settings: PayrollSettings;
+  allowances: PayrollAllowances;
+  // null: Kimai refused the user list
+  activeUsers: { id: number; name: string }[] | null;
+  infoColumns: { activityId: number; name: string }[];
+  types: PayrollAbsenceType[];
+}
+
+async function loadPayrollContext(connection: KimaiConnection): Promise<PayrollContext> {
   const [settings, allowances] = await Promise.all([loadPayrollSettings(), loadPayrollAllowances()]);
-
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  const monthDays = Array.from({ length: daysInMonth }, (_, i) => new Date(Date.UTC(year, month - 1, i + 1)));
-  const workingDays = monthDays.filter((d) => d.getUTCDay() !== 0 && d.getUTCDay() !== 6).length;
-
-  // A day either side, because Kimai filters in the token user's time zone while each entry
-  // carries its own; the day an entry counts on is taken from its own start below
-  const from = isoDay(new Date(Date.UTC(year, month - 1, 0)));
-  const to = isoDay(new Date(Date.UTC(year, month, 1)));
-  const monthPrefix = `${year}-${pad(month)}-`;
-
-  const timesheets = await listKimaiTimesheetsBetween(connection, from, to);
-  // Current names for the info columns, also when an activity has no entries this month.
+  // Current names for the info columns, also when an activity has no entries in the period.
   // A project activity is named by its project only; a global activity has no project, so it keeps its own name.
   const infoIds = settings.infoActivityIds;
   const activityNames = infoIds.length > 0
     ? new Map((await listKimaiActivities(connection)).map((a) => [a.id, a.parentTitle || a.name]))
     : new Map<number, string>();
-  const infoColumns = infoIds.map((id) => ({ activityId: id, name: activityNames.get(id) ?? `#${id}` }));
-  const infoIndex = new Map(infoIds.map((id, i) => [id, i]));
   let activeUsers: { id: number; name: string }[] | null = null;
   try {
     activeUsers = (await listKimaiUsers(connection)).map((u) => ({ id: u.id, name: u.alias || u.username }));
   } catch (err) {
     if (!(err instanceof KimaiError) || err.code !== 'errors.kimai_forbidden') throw err;
   }
+  const usedTypes = new Set(settings.absenceActivities.map((a) => a.type));
+  return {
+    settings,
+    allowances,
+    activeUsers,
+    infoColumns: infoIds.map((id) => ({ activityId: id, name: activityNames.get(id) ?? `#${id}` })),
+    types: payrollAbsenceTypes.filter((t) => usedTypes.has(t)),
+  };
+}
 
+// Everyone's finished entries for these days; a day either side, because Kimai filters in the token
+// user's time zone while each entry carries its own, and the day an entry counts on is taken from its own start
+function readTimesheets(connection: KimaiConnection, firstDay: Date, lastDay: Date) {
+  const before = new Date(firstDay.getTime() - 86_400_000);
+  const after = new Date(lastDay.getTime() + 86_400_000);
+  return listKimaiTimesheetsBetween(connection, isoDay(before), isoDay(after));
+}
+
+const isWeekday = (d: Date) => d.getUTCDay() !== 0 && d.getUTCDay() !== 6;
+
+export async function buildPayrollReport(year: number, month: number): Promise<PayrollReport> {
+  const connection = await requireKimaiConnection();
+  const ctx = await loadPayrollContext(connection);
+  const timesheets = await readTimesheets(connection, new Date(Date.UTC(year, month - 1, 1)), new Date(Date.UTC(year, month, 0)));
+  return aggregateMonth(ctx, timesheets, year, month);
+}
+
+function aggregateMonth(ctx: PayrollContext, timesheets: KimaiTimesheet[], year: number, month: number): PayrollReport {
+  const { settings, allowances, activeUsers, infoColumns } = ctx;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const monthDays = Array.from({ length: daysInMonth }, (_, i) => new Date(Date.UTC(year, month - 1, i + 1)));
+  const workingDays = monthDays.filter(isWeekday).length;
+  const monthPrefix = `${year}-${pad(month)}-`;
+
+  const infoIds = infoColumns.map((c) => c.activityId);
+  const infoIndex = new Map(infoIds.map((id, i) => [id, i]));
   const absenceOf = new Map(settings.absenceActivities.map((a) => [a.activityId, a.type]));
   const excluded = new Set(settings.excludedUserIds);
 
@@ -200,7 +238,6 @@ export async function buildPayrollReport(year: number, month: number): Promise<P
   const ownAllowance = new Map(allowances.employees.map((a) => [a.kimaiUserId, a]));
   for (const e of employees.values()) e.allowance = allowanceFor(e.days, allowances, ownAllowance.get(e.kimaiUserId));
 
-  const usedTypes = new Set(settings.absenceActivities.map((a) => a.type));
   return {
     rates: { mealRate: allowances.mealRate, minHoursForDay: allowances.minHoursForDay },
     infoColumns,
@@ -209,9 +246,104 @@ export async function buildPayrollReport(year: number, month: number): Promise<P
     hoursPerDay: settings.hoursPerDay,
     workingDays,
     expectedSeconds: workingDays * settings.hoursPerDay * 3600,
-    types: payrollAbsenceTypes.filter((t) => usedTypes.has(t)),
+    types: ctx.types,
     employees: [...employees.values()].sort((a, b) => a.name.localeCompare(b.name, 'sl')),
     usersFromEntriesOnly: activeUsers === null,
+  };
+}
+
+// --- Year: each employee month by month, to follow the difference to the working hours ---
+
+export interface PayrollYearMonth {
+  month: number;
+  workingDays: number;
+  expectedSeconds: number;
+  // The current month only counts working days up to today
+  partial: boolean;
+}
+
+export interface PayrollYearEmployee {
+  kimaiUserId: number;
+  name: string;
+  // One per entry of PayrollYearReport.months. expectedSeconds is 0 before someone's first month with hours
+  // and, for people no longer active in Kimai, after their last one.
+  months: { totals: PayrollTotals; info: number[]; totalSeconds: number; expectedSeconds: number }[];
+  totalSeconds: number;
+  expectedSeconds: number;
+}
+
+export interface PayrollYearReport {
+  year: number;
+  hoursPerDay: number;
+  // Months up to today; empty for a future year
+  months: PayrollYearMonth[];
+  types: PayrollAbsenceType[];
+  infoColumns: { activityId: number; name: string }[];
+  employees: PayrollYearEmployee[];
+  usersFromEntriesOnly: boolean;
+}
+
+export async function buildPayrollYear(year: number): Promise<PayrollYearReport> {
+  const connection = await requireKimaiConnection();
+  const ctx = await loadPayrollContext(connection);
+
+  const now = new Date();
+  const today = isoDay(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())));
+  const lastMonth = year < now.getFullYear() ? 12 : year === now.getFullYear() ? now.getMonth() + 1 : 0;
+  const hoursPerDay = ctx.settings.hoursPerDay;
+
+  // One read for the whole year, then split by month
+  const timesheets = lastMonth > 0
+    ? await readTimesheets(connection, new Date(Date.UTC(year, 0, 1)), new Date(Date.UTC(year, lastMonth, 0)))
+    : [];
+
+  const months: PayrollYearMonth[] = [];
+  const employees = new Map<number, PayrollYearEmployee>();
+  const empty = () => ({ totals: emptyTotals(), info: ctx.infoColumns.map(() => 0), totalSeconds: 0, expectedSeconds: 0 });
+
+  for (let month = 1; month <= lastMonth; month++) {
+    const report = aggregateMonth(ctx, timesheets, year, month);
+    const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const counted = Array.from({ length: daysInMonth }, (_, i) => new Date(Date.UTC(year, month - 1, i + 1)))
+      .filter((d) => isoDay(d) <= today);
+    const workingDays = counted.filter(isWeekday).length;
+    const expectedSeconds = workingDays * hoursPerDay * 3600;
+    months.push({ month, workingDays, expectedSeconds, partial: counted.length < daysInMonth });
+
+    for (const e of report.employees) {
+      let y = employees.get(e.kimaiUserId);
+      if (!y) {
+        // Months before this person's first entry still count, so the yearly difference stays comparable
+        y = { kimaiUserId: e.kimaiUserId, name: e.name, months: months.slice(0, -1).map(empty), totalSeconds: 0, expectedSeconds: 0 };
+        employees.set(e.kimaiUserId, y);
+      }
+      y.months.push({ totals: e.totals, info: e.info, totalSeconds: e.totalSeconds, expectedSeconds: 0 });
+      y.totalSeconds += e.totalSeconds;
+    }
+    // Someone with entries earlier in the year but none (and no longer active) this month
+    for (const y of employees.values()) if (y.months.length < months.length) y.months.push(empty());
+  }
+
+  // Working hours count from someone's first month with hours (joined during the year) and, if they are
+  // no longer active in Kimai, up to their last one (left). Without any hours, every month counts, so it shows.
+  const active = ctx.activeUsers ? new Set(ctx.activeUsers.map((u) => u.id)) : null;
+  for (const y of employees.values()) {
+    const withHours = y.months.map((m, i) => (m.totalSeconds > 0 ? i : -1)).filter((i) => i >= 0);
+    const first = withHours.length > 0 ? withHours[0] : 0;
+    const stillActive = !active || active.has(y.kimaiUserId);
+    const last = withHours.length > 0 && !stillActive ? withHours[withHours.length - 1] : months.length - 1;
+    y.months.forEach((m, i) => { m.expectedSeconds = i >= first && i <= last ? months[i].expectedSeconds : 0; });
+    y.expectedSeconds = y.months.reduce((s, m) => s + m.expectedSeconds, 0);
+  }
+
+  return {
+    year,
+    hoursPerDay,
+    months,
+    types: ctx.types,
+    infoColumns: ctx.infoColumns,
+    employees: [...employees.values()].sort((a, b) => a.name.localeCompare(b.name, 'sl')),
+    usersFromEntriesOnly: ctx.activeUsers === null,
   };
 }
 
@@ -241,6 +373,14 @@ const i18n = {
     meal: 'Prehrana med delom',
     infoNote: 'Stolpci {names} so le v vednost: te ure so že vštete v delo ali odsotnost in ne spremenijo nobenega seštevka.',
     allowancesTotal: 'Skupaj povračila',
+    yearTitle: 'Letni pregled ur',
+    year: 'Leto',
+    month: 'Mesec',
+    cumulative: 'Skupna razlika',
+    yearTotal: 'Leto skupaj',
+    differenceByMonth: 'Razlika do fonda ur po mesecih',
+    untilToday: 'do danes',
+    yearNote: 'Ure so v decimalnih urah. Fond ur = delovni dnevi (pon–pet) × {h} h; za tekoči mesec le do danes. Razlika = skupaj − fond ur (pozitivno: nadure, negativno: manjkajoče ure). Skupna razlika = seštevek razlik od začetka leta.',
     noMeal: 'ni upravičen',
     days: 'dni',
     weekdays: ['ned', 'pon', 'tor', 'sre', 'čet', 'pet', 'sob'],
@@ -278,6 +418,14 @@ const i18n = {
     meal: 'Meal allowance',
     infoNote: 'The columns {names} are for information only: these hours are already counted in work or an absence and change no total.',
     allowancesTotal: 'Total allowances',
+    yearTitle: 'Yearly hours overview',
+    year: 'Year',
+    month: 'Month',
+    cumulative: 'Running difference',
+    yearTotal: 'Year total',
+    differenceByMonth: 'Difference to working hours by month',
+    untilToday: 'until today',
+    yearNote: 'Hours are decimal. Working hours = working days (Mon–Fri) × {h} h; for the current month only until today. Difference = total − working hours (positive: overtime, negative: missing hours). Running difference = sum of differences since the start of the year.',
     noMeal: 'not entitled',
     days: 'days',
     weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
@@ -331,7 +479,7 @@ function columns(report: PayrollReport, t: ReturnType<typeof textFor>): Column[]
   ];
 }
 
-function infoNote(report: PayrollReport, t: ReturnType<typeof textFor>) {
+function infoNote(report: { infoColumns: { name: string }[] }, t: ReturnType<typeof textFor>) {
   // Names the columns, since nothing in their header marks them as information only
   const names = report.infoColumns.map((c) => `»${c.name}«`).join(', ');
   return report.infoColumns.length > 0 ? t.infoNote.replace('{names}', names) : '';
@@ -489,6 +637,62 @@ export async function generatePayrollXlsx(report: PayrollReport, lang: string): 
 
 // --- PDF ---
 
+// Shared look of both PDFs
+const PDF_STYLE = `
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 10px; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #1e293b; padding-bottom: 6px; margin-bottom: 10px; }
+    header .app { font-size: 10px; color: #64748b; }
+    h1 { font-size: 16px; margin: 2px 0 0; }
+    header .meta { text-align: right; font-size: 10px; color: #334155; line-height: 1.45; }
+    table { width: 100%; border-collapse: collapse; }
+    th { background: #e2e8f0; text-align: left; padding: 4px 6px; font-size: 9.5px; border-bottom: 1px solid #94a3b8; }
+    td { padding: 3px 6px; border-bottom: 1px solid #e2e8f0; }
+    .num { text-align: right; white-space: nowrap; }
+    .strong { font-weight: 700; }
+    .pos { color: #15803d; font-weight: 600; }
+    .neg { color: #dc2626; font-weight: 600; }
+    tr.total td { background: #f1f5f9; font-weight: 700; border-top: 2px solid #94a3b8; }
+    tr.weekend td { background: #f3f4f6; color: #6b7280; }
+    table.days td { padding: 2px 6px; }
+    thead { display: table-header-group; }
+    tr { break-inside: avoid; }
+    .page-break { break-before: page; }
+    .note { font-size: 9px; color: #64748b; margin-top: 8px; }
+    .warn { font-size: 9px; color: #b45309; margin-top: 4px; }
+    .sums { margin-top: 8px; font-size: 11px; }
+    table.days { font-size: 9.5px; }
+    .bottom { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; break-inside: avoid; }
+    .allowances { width: 48%; margin-top: 8px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 8px; }
+    .allowances-title { font-weight: 700; font-size: 11px; margin-bottom: 4px; }
+    .allowances td { padding: 2px 4px; }
+    .allowances td.calc { color: #64748b; }
+    .allowances .note { margin-top: 4px; }
+  `;
+
+async function renderPdf(html: string): Promise<Buffer> {
+  const browser = await puppeteer.launch({
+    headless: true,
+    pipe: true,
+    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH,
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setContent(html, { waitUntil: 'load' });
+    const pdf = await page.pdf({
+      format: 'A4',
+      landscape: true,
+      printBackground: true,
+      margin: { top: '12mm', bottom: '12mm', left: '12mm', right: '12mm' },
+    });
+    return Buffer.from(pdf);
+  } finally {
+    await browser.close();
+  }
+}
+
+
 export async function generatePayrollPdf(report: PayrollReport, lang: string): Promise<Buffer> {
   const t = textFor(lang);
   const cols = columns(report, t);
@@ -558,37 +762,7 @@ export async function generatePayrollPdf(report: PayrollReport, lang: string): P
     </section>`;
   }).join('');
 
-  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>
-    * { box-sizing: border-box; }
-    body { font-family: Arial, Helvetica, sans-serif; color: #111827; font-size: 10px; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #1e293b; padding-bottom: 6px; margin-bottom: 10px; }
-    header .app { font-size: 10px; color: #64748b; }
-    h1 { font-size: 16px; margin: 2px 0 0; }
-    header .meta { text-align: right; font-size: 10px; color: #334155; line-height: 1.45; }
-    table { width: 100%; border-collapse: collapse; }
-    th { background: #e2e8f0; text-align: left; padding: 4px 6px; font-size: 9.5px; border-bottom: 1px solid #94a3b8; }
-    td { padding: 3px 6px; border-bottom: 1px solid #e2e8f0; }
-    .num { text-align: right; white-space: nowrap; }
-    .strong { font-weight: 700; }
-    .pos { color: #15803d; font-weight: 600; }
-    .neg { color: #dc2626; font-weight: 600; }
-    tr.total td { background: #f1f5f9; font-weight: 700; border-top: 2px solid #94a3b8; }
-    tr.weekend td { background: #f3f4f6; color: #6b7280; }
-    table.days td { padding: 2px 6px; }
-    thead { display: table-header-group; }
-    tr { break-inside: avoid; }
-    .page-break { break-before: page; }
-    .note { font-size: 9px; color: #64748b; margin-top: 8px; }
-    .warn { font-size: 9px; color: #b45309; margin-top: 4px; }
-    .sums { margin-top: 8px; font-size: 11px; }
-    table.days { font-size: 9.5px; }
-    .bottom { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; break-inside: avoid; }
-    .allowances { width: 48%; margin-top: 8px; border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 8px; }
-    .allowances-title { font-weight: 700; font-size: 11px; margin-bottom: 4px; }
-    .allowances td { padding: 2px 4px; }
-    .allowances td.calc { color: #64748b; }
-    .allowances .note { margin-top: 4px; }
-  </style></head><body>
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>${PDF_STYLE}</style></head><body>
     <section>
       ${header(t.title)}
       <table>
@@ -607,23 +781,195 @@ export async function generatePayrollPdf(report: PayrollReport, lang: string): P
     ${employeePages}
   </body></html>`;
 
-  const browser = await puppeteer.launch({
-    headless: true,
-    pipe: true,
-    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu'],
+  return renderPdf(html);
+}
+
+// --- Year export ---
+
+type YearMonthHours = PayrollYearEmployee['months'][number];
+
+function yearColumns(report: PayrollYearReport, t: ReturnType<typeof textFor>) {
+  return [
+    { label: t.work, of: (m: YearMonthHours) => m.totals.work },
+    ...report.infoColumns.map((c, i) => ({ label: c.name, of: (m: YearMonthHours) => m.info[i] })),
+    ...report.types.map((type) => ({ label: t.types[type], of: (m: YearMonthHours) => m.totals[type] })),
+  ];
+}
+
+const monthLabel = (m: PayrollYearMonth, t: ReturnType<typeof textFor>, short = false) => {
+  const name = short ? t.months[m.month - 1].slice(0, 3) : t.months[m.month - 1];
+  return m.partial ? `${name} (${t.untilToday})` : name;
+};
+
+// Each month of one employee, with the running difference since January
+function yearRows(e: PayrollYearEmployee, report: PayrollYearReport) {
+  let running = 0;
+  return report.months.map((m, i) => {
+    const hoursOf = e.months[i];
+    const difference = hoursOf.totalSeconds - hoursOf.expectedSeconds;
+    running += difference;
+    // Outside the months this person worked here (joined later or left)
+    const counted = hoursOf.expectedSeconds > 0 || hoursOf.totalSeconds > 0;
+    return { month: m, hours: hoursOf, difference, running, counted };
   });
-  try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'load' });
-    const pdf = await page.pdf({
-      format: 'A4',
-      landscape: true,
-      printBackground: true,
-      margin: { top: '12mm', bottom: '12mm', left: '12mm', right: '12mm' },
-    });
-    return Buffer.from(pdf);
-  } finally {
-    await browser.close();
+}
+
+export function payrollYearFilename(report: PayrollYearReport, ext: 'xlsx' | 'pdf') {
+  return `letni-pregled-ur-${report.year}.${ext}`;
+}
+
+export async function generatePayrollYearXlsx(report: PayrollYearReport, lang: string): Promise<Buffer> {
+  const t = textFor(lang);
+  const cols = yearColumns(report, t);
+  const workbook = new ExcelJS.Workbook();
+  const bold = { bold: true };
+  const headerFill: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+  const totalFill: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+  const hoursFormat = '0.00';
+  const diffFormat = '+0.00;[Red]-0.00;0.00';
+  const expectedYear = report.months.reduce((s, m) => s + m.expectedSeconds, 0);
+
+  const writeHeader = (sheet: ExcelJS.Worksheet, title: string) => {
+    sheet.addRow([title]).font = { bold: true, size: 14 };
+    sheet.addRow([`${t.year}: ${report.year}`, '', `${t.expected}: ${hours(expectedYear)} h`]);
+    sheet.addRow([]);
+  };
+  const styleHeaderRow = (row: ExcelJS.Row) => {
+    row.font = bold;
+    row.eachCell((c) => { c.fill = headerFill; c.alignment = { wrapText: true, vertical: 'middle' }; });
+  };
+
+  // Summary: the difference to the working hours, one column per month
+  const summary = workbook.addWorksheet(t.summary, { views: [{ state: 'frozen', ySplit: 4, xSplit: 1 }] });
+  writeHeader(summary, `${t.yearTitle} — ${t.differenceByMonth}`);
+  styleHeaderRow(summary.addRow([t.employee, ...report.months.map((m) => monthLabel(m, t, true)), t.total, t.expected, t.difference]));
+  for (const e of report.employees) {
+    summary.addRow([
+      e.name,
+      ...yearRows(e, report).map((r) => (r.counted ? hours(r.difference) : null)),
+      hours(e.totalSeconds),
+      hours(e.expectedSeconds),
+      hours(e.totalSeconds - e.expectedSeconds),
+    ]);
   }
+  summary.addRow([]);
+  summary.addRow([t.yearNote.replace('{h}', String(report.hoursPerDay))]).font = { italic: true, size: 9 };
+  if (infoNote(report, t)) summary.addRow([infoNote(report, t)]).font = { italic: true, size: 9 };
+  if (report.usersFromEntriesOnly) summary.addRow([t.usersNote]).font = { italic: true, size: 9, color: { argb: 'FFB45309' } };
+  summary.getColumn(1).width = 28;
+  const monthCount = report.months.length;
+  for (let i = 2; i <= monthCount + 4; i++) {
+    summary.getColumn(i).width = i <= monthCount + 1 ? 11 : 13;
+    summary.getColumn(i).numFmt = i <= monthCount + 1 || i === monthCount + 4 ? diffFormat : hoursFormat;
+  }
+
+  // One sheet per employee: a row per month
+  const used = new Set([t.summary.toLowerCase()]);
+  for (const e of report.employees) {
+    const sheet = workbook.addWorksheet(sheetName(e.name, used), { views: [{ state: 'frozen', ySplit: 4, xSplit: 1 }] });
+    writeHeader(sheet, `${t.yearTitle} — ${e.name}`);
+    styleHeaderRow(sheet.addRow([t.month, ...cols.map((c) => c.label), t.total, t.expected, t.difference, t.cumulative]));
+    for (const r of yearRows(e, report)) {
+      sheet.addRow([
+        monthLabel(r.month, t),
+        ...cols.map((c) => hours(c.of(r.hours))),
+        hours(r.hours.totalSeconds),
+        hours(r.hours.expectedSeconds),
+        r.counted ? hours(r.difference) : null,
+        r.counted ? hours(r.running) : null,
+      ]);
+    }
+    const sumOf = (of: (m: YearMonthHours) => number) => hours(e.months.reduce((s, m) => s + of(m), 0));
+    const totalRow = sheet.addRow([
+      t.yearTotal,
+      ...cols.map((c) => sumOf(c.of)),
+      hours(e.totalSeconds),
+      hours(e.expectedSeconds),
+      hours(e.totalSeconds - e.expectedSeconds),
+      '',
+    ]);
+    totalRow.font = bold;
+    totalRow.eachCell((c) => { c.fill = totalFill; });
+    sheet.getColumn(1).width = 22;
+    const last = cols.length + 5;
+    for (let i = 2; i <= last; i++) {
+      sheet.getColumn(i).width = 13;
+      sheet.getColumn(i).numFmt = i >= last - 1 ? diffFormat : hoursFormat;
+    }
+  }
+
+  return Buffer.from(await workbook.xlsx.writeBuffer());
+}
+
+export async function generatePayrollYearPdf(report: PayrollYearReport, lang: string): Promise<Buffer> {
+  const t = textFor(lang);
+  const cols = yearColumns(report, t);
+  const s = await db.query.settings.findFirst();
+  const appName = s?.appName ?? 'Servio';
+  const now = new Date();
+  const generated = `${now.getDate()}. ${now.getMonth() + 1}. ${now.getFullYear()}`;
+  const expectedYear = report.months.reduce((sum, m) => sum + m.expectedSeconds, 0);
+  const R = 'class="num"';
+  const diffCell = (seconds: number, strong = false) => {
+    const v = hours(seconds);
+    return `<td class="num ${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}${strong ? ' strong' : ''}">${fmtDiff(seconds)}</td>`;
+  };
+
+  const header = (title: string) => `<header>
+      <div><div class="app">${h(appName)}</div><h1>${h(title)}</h1></div>
+      <div class="meta">${h(t.year)}: <strong>${report.year}</strong><br>
+        ${h(t.expected)}: ${fmtHours(expectedYear)} h<br>
+        ${h(t.generated)}: ${generated}</div>
+    </header>`;
+
+  const summaryRows = report.employees.map((e) => `<tr>
+      <td>${h(e.name)}</td>
+      ${yearRows(e, report).map((r) => (r.counted ? diffCell(r.difference) : `<td ${R}>—</td>`)).join('')}
+      <td class="num strong">${fmtHours(e.totalSeconds)}</td>
+      <td ${R}>${fmtHours(e.expectedSeconds)}</td>
+      ${diffCell(e.totalSeconds - e.expectedSeconds, true)}
+    </tr>`).join('');
+
+  const employeeTables = report.employees.map((e) => {
+    const rows = yearRows(e, report).map((r) => `<tr>
+        <td>${h(monthLabel(r.month, t))}</td>
+        ${cols.map((c) => `<td ${R}>${fmtHours(c.of(r.hours))}</td>`).join('')}
+        <td class="num strong">${fmtHours(r.hours.totalSeconds)}</td>
+        <td ${R}>${fmtHours(r.hours.expectedSeconds)}</td>
+        ${r.counted ? diffCell(r.difference) : `<td ${R}>—</td>`}
+        ${r.counted ? diffCell(r.running) : `<td ${R}>—</td>`}
+      </tr>`).join('');
+    const sumOf = (of: (m: YearMonthHours) => number) => e.months.reduce((sum, m) => sum + of(m), 0);
+    return `<div class="employee-year">
+      <h2>${h(e.name)}</h2>
+      <table>
+        <thead><tr><th>${h(t.month)}</th>${cols.map((c) => `<th ${R}>${h(c.label)}</th>`).join('')}<th ${R}>${h(t.total)}</th><th ${R}>${h(t.expected)}</th><th ${R}>${h(t.difference)}</th><th ${R}>${h(t.cumulative)}</th></tr></thead>
+        <tbody>${rows}
+          <tr class="total"><td>${h(t.yearTotal)}</td>${cols.map((c) => `<td ${R}>${fmtHours(sumOf(c.of))}</td>`).join('')}<td ${R}>${fmtHours(e.totalSeconds)}</td><td ${R}>${fmtHours(e.expectedSeconds)}</td>${diffCell(e.totalSeconds - e.expectedSeconds)}<td></td></tr>
+        </tbody>
+      </table>
+    </div>`;
+  }).join('');
+
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>${PDF_STYLE}
+    h2 { font-size: 13px; margin: 0 0 4px; }
+    .employee-year { break-inside: avoid; margin-bottom: 16px; }
+  </style></head><body>
+    <section>
+      ${header(`${t.yearTitle} — ${t.differenceByMonth}`)}
+      <table>
+        <thead><tr><th>${h(t.employee)}</th>${report.months.map((m) => `<th ${R}>${h(monthLabel(m, t, true))}</th>`).join('')}<th ${R}>${h(t.total)}</th><th ${R}>${h(t.expected)}</th><th ${R}>${h(t.difference)}</th></tr></thead>
+        <tbody>${summaryRows}</tbody>
+      </table>
+      <p class="note">${h(t.yearNote.replace('{h}', String(report.hoursPerDay)))}</p>
+      ${infoNote(report, t) ? `<p class="note">${h(infoNote(report, t))}</p>` : ''}
+      ${report.usersFromEntriesOnly ? `<p class="warn">${h(t.usersNote)}</p>` : ''}
+    </section>
+    <section class="page-break">
+      ${header(t.yearTitle)}
+      ${employeeTables}
+    </section>
+  </body></html>`;
+
+  return renderPdf(html);
 }

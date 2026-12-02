@@ -873,7 +873,18 @@
       "showColumnHint": "Show this activity as its own column in the report. Information only: the hours still count as work or absence.",
       "countsAs": "Counts as"
     },
-    "infoColumnHint": "Information only: these hours are already counted in work or an absence and change no total."
+    "infoColumnHint": "Information only: these hours are already counted in work or an absence and change no total.",
+    "tabMonth": "Monthly",
+    "tabYear": "Yearly",
+    "year": {
+      "loading": "Reading the whole year from Kimai … This can take a few seconds.",
+      "noMonths": "No data for this year yet.",
+      "summaryHint": "Difference to working hours by month (green: overtime, red: missing hours). Click an employee for the months in detail.",
+      "month": "Month",
+      "cumulative": "Running difference",
+      "untilToday": "until today",
+      "note": "Working hours = working days (Mon–Fri) × {{hours}} h; for the current month (*) only until today. Difference = total − working hours. Running difference = sum of differences since the start of the year."
+    }
   },
   "pm": {
     "status": {

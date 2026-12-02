@@ -6,7 +6,18 @@ import { pmKimaiConfig } from '../schema';
 import { requireRole } from '../../../middleware/role';
 import { createAuditLog, diffRecords } from '../../../utils/audit';
 import { KimaiError, listKimaiActivities, listKimaiUsers, requireKimaiConnection } from '../kimai';
-import { buildPayrollReport, generatePayrollPdf, generatePayrollXlsx, loadPayrollAllowances, loadPayrollSettings, payrollFilename } from '../payroll';
+import {
+  buildPayrollReport,
+  buildPayrollYear,
+  generatePayrollPdf,
+  generatePayrollXlsx,
+  generatePayrollYearPdf,
+  generatePayrollYearXlsx,
+  loadPayrollAllowances,
+  loadPayrollSettings,
+  payrollFilename,
+  payrollYearFilename,
+} from '../payroll';
 
 // Payroll hours report for the accountant: monthly work and absence hours per employee, from Kimai
 
@@ -144,6 +155,42 @@ router.get('/report/pdf', requireRole('payroll', 'access'), handle(async (req, r
   const file = await generatePayrollPdf(report, lang(req));
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `inline; filename="${payrollFilename(report, 'pdf')}"`);
+  res.send(file);
+}));
+
+// --- Year: each employee month by month ---
+
+const yearSchema = z.object({ year: z.coerce.number().int().min(2000).max(2100) });
+
+function yearOf(req: Request, res: Response) {
+  const parsed = yearSchema.safeParse(req.query);
+  if (!parsed.success) { res.status(400).json({ error: 'errors.validation' }); return null; }
+  return parsed.data.year;
+}
+
+router.get('/year', requireRole('payroll', 'access'), handle(async (req, res) => {
+  const year = yearOf(req, res);
+  if (year === null) return;
+  res.json(await buildPayrollYear(year));
+}));
+
+router.get('/year/xlsx', requireRole('payroll', 'access'), handle(async (req, res) => {
+  const year = yearOf(req, res);
+  if (year === null) return;
+  const report = await buildPayrollYear(year);
+  const file = await generatePayrollYearXlsx(report, lang(req));
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="${payrollYearFilename(report, 'xlsx')}"`);
+  res.send(file);
+}));
+
+router.get('/year/pdf', requireRole('payroll', 'access'), handle(async (req, res) => {
+  const year = yearOf(req, res);
+  if (year === null) return;
+  const report = await buildPayrollYear(year);
+  const file = await generatePayrollYearPdf(report, lang(req));
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${payrollYearFilename(report, 'pdf')}"`);
   res.send(file);
 }));
 

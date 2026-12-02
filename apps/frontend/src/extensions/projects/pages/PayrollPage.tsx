@@ -2,7 +2,11 @@ import { Fragment, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { AlertTriangle, Car, ChevronDown, ChevronRight, FileSpreadsheet, FileText, RefreshCw, Settings2 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { AlertTriangle, CalendarDays, CalendarRange, Car, ChevronDown, ChevronRight, FileSpreadsheet, FileText, RefreshCw, Settings2 } from 'lucide-react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { underlineTabsList, underlineTabsTrigger } from '@/components/ui/tab-styles';
+import { PayrollYearView } from '../payroll/PayrollYearView';
 import type { PayrollAbsenceType } from '@servio/shared';
 import { api } from '@/lib/api';
 import { cn, getMonthName } from '@/lib/utils';
@@ -68,7 +72,38 @@ function fmtDiff(seconds: number) {
 
 const sum = (t: Totals) => Object.values(t).reduce((a, b) => a + b, 0);
 
+type View = 'month' | 'year';
+
 export default function PayrollPage() {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const view: View = params.get('view') === 'year' ? 'year' : 'month';
+
+  return (
+    <div className="p-6 space-y-4">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">{t('payroll.title')}</h1>
+        <p className="text-sm text-muted-foreground">{t('payroll.subtitle')}</p>
+      </div>
+      <Tabs value={view} onValueChange={v => setParams(v === 'year' ? { view: 'year' } : {}, { replace: true })}>
+        <TabsList className={underlineTabsList}>
+          <TabsTrigger value="month" className={underlineTabsTrigger}>
+            <CalendarDays className="h-4 w-4 opacity-70 group-data-[state=active]:opacity-100 group-data-[state=active]:text-primary" />
+            {t('payroll.tabMonth')}
+          </TabsTrigger>
+          <TabsTrigger value="year" className={underlineTabsTrigger}>
+            <CalendarRange className="h-4 w-4 opacity-70 group-data-[state=active]:opacity-100 group-data-[state=active]:text-primary" />
+            {t('payroll.tabYear')}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="month" className="mt-4"><MonthlyPayroll /></TabsContent>
+        <TabsContent value="year" className="mt-4"><PayrollYearView /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function MonthlyPayroll() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language?.startsWith('en') ? 'en' : 'sl';
   const locale = lang === 'en' ? 'en-GB' : 'sl-SI';
@@ -118,12 +153,8 @@ export default function PayrollPage() {
   const expected = report?.expectedSeconds ?? 0;
 
   return (
-    <div className="p-6 space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t('payroll.title')}</h1>
-          <p className="text-sm text-muted-foreground">{t('payroll.subtitle')}</p>
-        </div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-end gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <Select value={String(month)} onValueChange={v => { setPeriod({ year, month: Number(v) }); setExpanded(null); }}>
             <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>

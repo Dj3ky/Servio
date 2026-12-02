@@ -883,7 +883,18 @@
       "showColumnHint": "Prikaži to aktivnost kot svoj stolpec v poročilu. Samo informativno: ure ostanejo vštete v delo ali odsotnost.",
       "countsAs": "Šteje se kot"
     },
-    "infoColumnHint": "Samo informativno: te ure so že vštete v delo ali odsotnost in ne spremenijo seštevkov."
+    "infoColumnHint": "Samo informativno: te ure so že vštete v delo ali odsotnost in ne spremenijo seštevkov.",
+    "tabMonth": "Mesečno",
+    "tabYear": "Letno",
+    "year": {
+      "loading": "Berem ure za celo leto iz Kimai … To lahko traja nekaj sekund.",
+      "noMonths": "Za to leto še ni podatkov.",
+      "summaryHint": "Razlika do fonda ur po mesecih (zeleno: nadure, rdeče: manjkajoče ure). Kliknite zaposlenega za podrobnosti po mesecih.",
+      "month": "Mesec",
+      "cumulative": "Skupna razlika",
+      "untilToday": "do danes",
+      "note": "Fond ur = delovni dnevi (pon–pet) × {{hours}} h; za tekoči mesec (*) le do danes. Razlika = skupaj − fond ur. Skupna razlika = seštevek razlik od začetka leta."
+    }
   },
   "pm": {
     "status": {
