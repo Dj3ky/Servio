@@ -185,11 +185,16 @@ export const payrollAllowancesSchema = z.object({
     travelPerDay: z.number().min(0).max(1000),
     meal: z.boolean(),
   })).max(2000),
+  // People not in Kimai: the monthly export gets an empty table for each, to fill in by hand
+  manualEmployees: z.array(z.object({
+    firstName: z.string().trim().min(1).max(80),
+    lastName: z.string().trim().min(1).max(80),
+  })).max(50).default([]),
 });
 
 export type PayrollAllowances = z.infer<typeof payrollAllowancesSchema>;
 
-export const PAYROLL_DEFAULT_ALLOWANCES: PayrollAllowances = { mealRate: 0, minHoursForDay: 4, employees: [] };
+export const PAYROLL_DEFAULT_ALLOWANCES: PayrollAllowances = { mealRate: 0, minHoursForDay: 4, employees: [], manualEmployees: [] };
 
 export type CreatePmCustomer = z.infer<typeof createPmCustomerSchema>;
 export type UpdatePmCustomer = z.infer<typeof updatePmCustomerSchema>;

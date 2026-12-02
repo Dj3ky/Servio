@@ -890,6 +890,16 @@
       "ok": "Read from Kimai successfully: {{time}}",
       "failed": "Reading from Kimai failed ({{time}}):",
       "showingOlder": "Showing the data read at {{time}}."
+    },
+    "manual": {
+      "button": "Manual entry",
+      "title": "Employees filled in by hand",
+      "desc": "Employees who are not in Kimai. In the monthly export (PDF and Excel) each gets an empty table to fill in the hours by hand, and a row in the summary.",
+      "firstName": "First name",
+      "lastName": "Last name",
+      "add": "Add employee",
+      "incomplete": "Enter both first and last name, or delete the row.",
+      "inExport": "Empty tables to fill in by hand in the export: {{names}}"
     }
   },
   "pm": {

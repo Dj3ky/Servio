@@ -900,6 +900,16 @@
       "ok": "Uspešno prebrano iz Kimai: {{time}}",
       "failed": "Branje iz Kimai ni uspelo ({{time}}):",
       "showingOlder": "Prikazani so podatki, prebrani {{time}}."
+    },
+    "manual": {
+      "button": "Ročni vnos",
+      "title": "Ročno vpisani zaposleni",
+      "desc": "Zaposleni, ki niso v Kimai. V mesečnem izvozu (PDF in Excel) dobi vsak prazno tabelo za ročni vpis ur in vrstico v povzetku.",
+      "firstName": "Ime",
+      "lastName": "Priimek",
+      "add": "Dodaj zaposlenega",
+      "incomplete": "Vpišite ime in priimek ali vrstico izbrišite.",
+      "inExport": "Prazne tabele za ročni vpis v izvozu: {{names}}"
     }
   },
   "pm": {

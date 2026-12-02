@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, CalendarDays, CalendarRange, Car, ChevronDown, ChevronRight, FileSpreadsheet, FileText, RefreshCw, Settings2 } from 'lucide-react';
+import { AlertTriangle, CalendarDays, CalendarRange, Car, ChevronDown, ChevronRight, FileSpreadsheet, FileText, PenLine, RefreshCw, Settings2 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { underlineTabsList, underlineTabsTrigger } from '@/components/ui/tab-styles';
 import { PayrollYearView } from '../payroll/PayrollYearView';
 import { KimaiReadStatus } from '../payroll/KimaiReadStatus';
+import { ManualEmployeesDialog } from '../payroll/ManualEmployeesDialog';
 import type { PayrollAbsenceType } from '@servio/shared';
 import { api } from '@/lib/api';
 import { cn, getMonthName } from '@/lib/utils';
@@ -44,6 +45,8 @@ interface PayrollReport {
   infoColumns: { activityId: number; name: string }[];
   employees: PayrollEmployee[];
   rates: { mealRate: number; minHoursForDay: number };
+  // Not in Kimai: empty tables in the exports, to fill in by hand
+  manualEmployees: string[];
   usersFromEntriesOnly: boolean;
 }
 
@@ -115,6 +118,7 @@ function MonthlyPayroll() {
   const [expanded, setExpanded] = useState<number | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [allowancesOpen, setAllowancesOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const [preview, setPreview] = useState<PreviewableDocument | null>(null);
 
   const thisYear = new Date().getFullYear();
@@ -182,6 +186,9 @@ function MonthlyPayroll() {
           </Button>
           <Button variant="outline" disabled={!report} onClick={() => setAllowancesOpen(true)}>
             <Car className="h-4 w-4 mr-2" />{t('payroll.allowances.button')}
+          </Button>
+          <Button variant="outline" onClick={() => setManualOpen(true)}>
+            <PenLine className="h-4 w-4 mr-2" />{t('payroll.manual.button')}
           </Button>
           {canConfigure && (
             <Button variant="outline" size="icon" title={t('payroll.settings.title')} onClick={() => setSettingsOpen(true)}>
@@ -296,9 +303,17 @@ function MonthlyPayroll() {
         </Card>
       )}
 
+      {report && report.manualEmployees.length > 0 && (
+        <p className="text-sm text-muted-foreground flex items-center gap-1.5">
+          <PenLine className="h-3.5 w-3.5 shrink-0" />
+          {t('payroll.manual.inExport', { names: report.manualEmployees.join(', ') })}
+        </p>
+      )}
+
       <p className="text-xs text-muted-foreground">{t('payroll.note')}</p>
 
       {canConfigure && <PayrollSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />}
+      <ManualEmployeesDialog open={manualOpen} onClose={() => setManualOpen(false)} />
       {report && <PayrollAllowancesDialog open={allowancesOpen} onClose={() => setAllowancesOpen(false)} employees={report.employees} />}
       <DocumentPreviewDialog doc={preview} onClose={() => setPreview(null)} />
     </div>

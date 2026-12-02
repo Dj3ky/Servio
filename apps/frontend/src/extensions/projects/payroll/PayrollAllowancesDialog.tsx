@@ -61,6 +61,8 @@ export function PayrollAllowancesDialog({ open, onClose, employees }: {
       const shown = new Set(rows.keys());
       const others = (data?.employees ?? []).filter(e => !shown.has(e.kimaiUserId));
       return api.put('/pm/payroll/allowances', {
+        // Edited in its own dialog; sent back unchanged so saving here doesn't remove it
+        manualEmployees: data?.manualEmployees ?? [],
         mealRate: meal,
         minHoursForDay: hours,
         employees: [...others, ...rowValues.map(r => ({ ...r, travelPerDay: r.travelPerDay! }))],

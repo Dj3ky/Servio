@@ -71,6 +71,8 @@ export interface PayrollReport {
   infoColumns: { activityId: number; name: string }[];
   employees: PayrollEmployee[];
   rates: { mealRate: number; minHoursForDay: number };
+  // People not in Kimai ("First Last"): the exports get an empty table for each, to fill in by hand
+  manualEmployees: string[];
   // Kimai refused the user list, so employees without entries this month may be missing
   usersFromEntriesOnly: boolean;
 }
@@ -240,6 +242,7 @@ function aggregateMonth(ctx: PayrollContext, timesheets: KimaiTimesheet[], year:
 
   return {
     rates: { mealRate: allowances.mealRate, minHoursForDay: allowances.minHoursForDay },
+    manualEmployees: allowances.manualEmployees.map((m) => `${m.firstName} ${m.lastName}`),
     infoColumns,
     year,
     month,
@@ -373,6 +376,9 @@ const i18n = {
     meal: 'Prehrana med delom',
     infoNote: 'Stolpci {names} so le v vednost: te ure so že vštete v delo ali odsotnost in ne spremenijo nobenega seštevka.',
     allowancesTotal: 'Skupaj povračila',
+    manualTitle: 'Ročno vpisani zaposleni',
+    manualHint: 'Ni v Kimai: ure vpišite ročno.',
+    signature: 'Podpis',
     yearTitle: 'Letni pregled ur',
     year: 'Leto',
     month: 'Mesec',
@@ -418,6 +424,9 @@ const i18n = {
     meal: 'Meal allowance',
     infoNote: 'The columns {names} are for information only: these hours are already counted in work or an absence and change no total.',
     allowancesTotal: 'Total allowances',
+    manualTitle: 'Employees filled in by hand',
+    manualHint: 'Not in Kimai: fill in the hours by hand.',
+    signature: 'Signature',
     yearTitle: 'Yearly hours overview',
     year: 'Year',
     month: 'Month',
@@ -517,6 +526,14 @@ function allowanceLines(e: PayrollEmployee, report: PayrollReport, t: ReturnType
   ];
 }
 
+function monthDayList(report: PayrollReport) {
+  const count = new Date(Date.UTC(report.year, report.month, 0)).getUTCDate();
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(Date.UTC(report.year, report.month - 1, i + 1));
+    return { date: isoDay(d), weekday: d.getUTCDay() };
+  });
+}
+
 function grandTotals(report: PayrollReport) {
   const totals = emptyTotals();
   for (const e of report.employees) for (const k of Object.keys(totals) as (keyof PayrollTotals)[]) totals[k] += e.totals[k];
@@ -544,6 +561,12 @@ export async function generatePayrollXlsx(report: PayrollReport, lang: string): 
   const weekendFill: ExcelJS.Fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F4F6' } };
   const hoursFormat = '0.00';
   const euroFormat = '#,##0.00 "€"';
+  const thinBorder: Partial<ExcelJS.Borders> = {
+    top: { style: 'thin', color: { argb: 'FF94A3B8' } },
+    bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
+    left: { style: 'thin', color: { argb: 'FF94A3B8' } },
+    right: { style: 'thin', color: { argb: 'FF94A3B8' } },
+  };
 
   const readAt = readAtText();
   const writeHeader = (sheet: ExcelJS.Worksheet, title: string) => {
@@ -584,6 +607,17 @@ export async function generatePayrollXlsx(report: PayrollReport, lang: string): 
   ]);
   totalRow.font = bold;
   totalRow.eachCell((c) => { c.fill = totalFill; });
+
+  // Filled in by hand, below the totals so those clearly cover Kimai only
+  const summaryWidth = cols.length + 8;
+  if (report.manualEmployees.length > 0) {
+    summary.addRow([]);
+    summary.addRow([`${t.manualTitle} — ${t.manualHint}`]).font = bold;
+    for (const name of report.manualEmployees) {
+      const row = summary.addRow([name, ...cols.map(() => null), null, hours(report.expectedSeconds), null, null, null, null, null]);
+      for (let i = 1; i <= summaryWidth; i++) row.getCell(i).border = thinBorder;
+    }
+  }
   summary.addRow([]);
   summary.addRow([t.hoursNote.replace('{h}', String(report.hoursPerDay))]).font = { italic: true, size: 9 };
   summary.addRow([allowanceRule(report, t)]).font = { italic: true, size: 9 };
@@ -635,6 +669,48 @@ export async function generatePayrollXlsx(report: PayrollReport, lang: string): 
       sheet.getColumn(i).width = 14;
       sheet.getColumn(i).numFmt = hoursFormat;
     }
+  }
+
+  // An empty sheet with a grid for each person filled in by hand
+  const days = monthDayList(report);
+  const width = cols.length + 3;
+  for (const name of report.manualEmployees) {
+    const sheet = workbook.addWorksheet(sheetName(name, used), {
+      views: [{ state: 'frozen', ySplit: 4 }],
+      pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1 },
+    });
+    writeHeader(sheet, `${t.title} — ${name}`);
+    sheet.getRow(3).getCell(1).value = t.manualHint;
+    sheet.getRow(3).font = { italic: true, color: { argb: 'FF64748B' } };
+    styleHeaderRow(sheet.addRow([t.date, t.day, ...cols.map((c) => c.label), t.total]));
+    const grid = (row: ExcelJS.Row) => { for (let i = 1; i <= width; i++) row.getCell(i).border = thinBorder; };
+    for (const d of days) {
+      const row = sheet.addRow([fmtDate(d.date), t.weekdays[d.weekday]]);
+      row.height = 18;
+      grid(row);
+      if (d.weekday === 0 || d.weekday === 6) for (let i = 1; i <= width; i++) row.getCell(i).fill = weekendFill;
+    }
+    const sumRow = sheet.addRow([t.total]);
+    sumRow.font = bold;
+    sumRow.height = 18;
+    grid(sumRow);
+    for (let i = 1; i <= width; i++) sumRow.getCell(i).fill = totalFill;
+    sheet.addRow([t.expected, '', hours(report.expectedSeconds)]);
+    grid(sheet.addRow([t.difference]));
+
+    sheet.addRow([]);
+    sheet.addRow([t.allowances]).font = { bold: true, size: 12 };
+    for (const label of [t.workDays, t.travel, t.meal, t.allowancesTotal]) {
+      const row = sheet.addRow([label]);
+      row.height = 18;
+      for (let i = 1; i <= 4; i++) row.getCell(i).border = thinBorder;
+      if (label === t.allowancesTotal) row.font = bold;
+    }
+    sheet.addRow([]);
+    sheet.addRow([`${t.signature}: ______________________________`]);
+    sheet.getColumn(1).width = 14;
+    sheet.getColumn(2).width = 6;
+    for (let i = 3; i <= width; i++) sheet.getColumn(i).width = 14;
   }
 
   return Buffer.from(await workbook.xlsx.writeBuffer());
@@ -766,7 +842,45 @@ export async function generatePayrollPdf(report: PayrollReport, lang: string): P
     </section>`;
   }).join('');
 
-  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>${PDF_STYLE}</style></head><body>
+  // Filled in by hand: below the totals in the summary, then an empty page each with a grid to write in
+  const summaryCols = cols.length + 8;
+  const manualSummaryRows = report.manualEmployees.length === 0 ? '' :
+    `<tr class="manual-title"><td colspan="${summaryCols}">${h(t.manualTitle)} — ${h(t.manualHint)}</td></tr>` +
+    report.manualEmployees.map((name) => `<tr class="handwrite">
+      <td>${h(name)}</td>${cols.map(() => '<td></td>').join('')}<td></td>
+      <td ${R}>${fmtHours(report.expectedSeconds)}</td><td></td><td></td><td></td><td></td><td></td>
+    </tr>`).join('');
+
+  const days = monthDayList(report);
+  const manualPages = report.manualEmployees.map((name) => `<section class="page-break">
+      ${header(`${t.title} — ${name}`)}
+      <p class="manual-hint">${h(t.manualHint)}</p>
+      <table class="days handwrite">
+        <thead><tr><th>${h(t.date)}</th><th>${h(t.day)}</th>${cols.map((c) => `<th ${R}>${h(c.label)}</th>`).join('')}<th ${R}>${h(t.total)}</th></tr></thead>
+        <tbody>
+          ${days.map((d) => `<tr class="${d.weekday === 0 || d.weekday === 6 ? 'weekend' : ''}">
+            <td>${fmtDate(d.date)}</td><td>${h(t.weekdays[d.weekday])}</td>${cols.map(() => '<td></td>').join('')}<td></td>
+          </tr>`).join('')}
+          <tr class="total"><td colspan="2">${h(t.total)}</td>${cols.map(() => '<td></td>').join('')}<td></td></tr>
+        </tbody>
+      </table>
+      <div class="bottom">
+        <p class="sums">${h(t.expected)}: <strong>${fmtHours(report.expectedSeconds)} h</strong> &nbsp;·&nbsp; ${h(t.difference)}: ____________ h
+          <br><br><br>${h(t.signature)}: ______________________________</p>
+        <div class="allowances">
+          <div class="allowances-title">${h(t.allowances)}</div>
+          <table class="handwrite">
+            ${[t.workDays, t.travel, t.meal, t.allowancesTotal].map((label) => `<tr class="${label === t.allowancesTotal ? 'total' : ''}"><td>${h(label)}</td><td style="width:45%"></td></tr>`).join('')}
+          </table>
+        </div>
+      </div>
+    </section>`).join('');
+
+  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>${PDF_STYLE}
+    table.handwrite td, tr.handwrite td { border: 1px solid #94a3b8; height: 4.6mm; }
+    tr.manual-title td { padding-top: 12px; font-weight: 700; border-bottom: 1px solid #94a3b8; }
+    .manual-hint { margin: -4px 0 6px; font-size: 9.5px; font-style: italic; color: #64748b; }
+  </style></head><body>
     <section>
       ${header(t.title)}
       <table>
@@ -775,6 +889,7 @@ export async function generatePayrollPdf(report: PayrollReport, lang: string): P
         <tbody>${summaryRows}
           <tr class="total"><td>${h(t.allEmployees)}</td>${cols.map((c) => `<td ${R}>${fmtHours(c.all)}</td>`).join('')}<td ${R}>${fmtHours(allSeconds)}</td><td></td><td></td>
             <td></td><td ${R}>${allAllowances((a) => a.travel)}</td><td ${R}>${allAllowances((a) => a.mealAmount)}</td><td ${R}>${allAllowances((a) => a.total)}</td></tr>
+          ${manualSummaryRows}
         </tbody>
       </table>
       <p class="note">${h(t.hoursNote.replace('{h}', String(report.hoursPerDay)))}</p>
@@ -783,6 +898,7 @@ export async function generatePayrollPdf(report: PayrollReport, lang: string): P
       ${report.usersFromEntriesOnly ? `<p class="warn">${h(t.usersNote)}</p>` : ''}
     </section>
     ${employeePages}
+    ${manualPages}
   </body></html>`;
 
   return renderPdf(html);

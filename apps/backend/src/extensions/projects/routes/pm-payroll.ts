@@ -118,13 +118,14 @@ router.put('/allowances', requireRole('payroll', 'access'), handle(async (req, r
     minHoursForDay: a.minHoursForDay,
     employees: [...a.employees].sort((x, y) => x.kimaiUserId - y.kimaiUserId)
       .map((e) => `${e.kimaiUserId}:${e.travelPerDay}€${e.meal ? '' : ':no-meal'}`).join(', '),
+    manualEmployees: a.manualEmployees.map((m) => `${m.firstName} ${m.lastName}`).join(', '),
   });
   await createAuditLog({
     userId: req.auth!.userId,
     userEmail: req.auth!.email,
     action: 'update',
     entityType: 'settings',
-    payload: { section: 'payroll_allowances', changes: diffRecords(flat(before), flat(next), ['mealRate', 'minHoursForDay', 'employees']) },
+    payload: { section: 'payroll_allowances', changes: diffRecords(flat(before), flat(next), ['mealRate', 'minHoursForDay', 'employees', 'manualEmployees']) },
     req,
   });
   res.json({ success: true });
