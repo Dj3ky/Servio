@@ -735,7 +735,8 @@ const PDF_STYLE = `
     .neg { color: #dc2626; font-weight: 600; }
     tr.total td { background: #f1f5f9; font-weight: 700; border-top: 2px solid #94a3b8; }
     tr.weekend td { background: #f3f4f6; color: #6b7280; }
-    table.days td { padding: 2px 6px; }
+    /* Tight enough that a 31-day month and the allowances box fit one landscape page */
+    table.days td { padding: 1px 6px; }
     thead { display: table-header-group; }
     tr { break-inside: avoid; }
     .page-break { break-before: page; }
@@ -855,29 +856,41 @@ export async function generatePayrollPdf(report: PayrollReport, lang: string): P
   const manualPages = report.manualEmployees.map((name) => `<section class="page-break">
       ${header(`${t.title} — ${name}`)}
       <p class="manual-hint">${h(t.manualHint)}</p>
-      <table class="days handwrite">
-        <thead><tr><th>${h(t.date)}</th><th>${h(t.day)}</th>${cols.map((c) => `<th ${R}>${h(c.label)}</th>`).join('')}<th ${R}>${h(t.total)}</th></tr></thead>
-        <tbody>
-          ${days.map((d) => `<tr class="${d.weekday === 0 || d.weekday === 6 ? 'weekend' : ''}">
-            <td>${fmtDate(d.date)}</td><td>${h(t.weekdays[d.weekday])}</td>${cols.map(() => '<td></td>').join('')}<td></td>
-          </tr>`).join('')}
-          <tr class="total"><td colspan="2">${h(t.total)}</td>${cols.map(() => '<td></td>').join('')}<td></td></tr>
-        </tbody>
-      </table>
-      <div class="bottom">
-        <p class="sums">${h(t.expected)}: <strong>${fmtHours(report.expectedSeconds)} h</strong> &nbsp;·&nbsp; ${h(t.difference)}: ____________ h
-          <br><br><br>${h(t.signature)}: ______________________________</p>
-        <div class="allowances">
-          <div class="allowances-title">${h(t.allowances)}</div>
+      <!-- Table on the left, everything else beside it: below it, a 31-day month would spill onto a second page -->
+      <div class="manual-layout">
+        <table class="days handwrite">
+          <thead><tr><th>${h(t.date)}</th><th>${h(t.day)}</th>${cols.map((c) => `<th ${R}>${h(c.label)}</th>`).join('')}<th ${R}>${h(t.total)}</th></tr></thead>
+          <tbody>
+            ${days.map((d) => `<tr class="${d.weekday === 0 || d.weekday === 6 ? 'weekend' : ''}">
+              <td>${fmtDate(d.date)}</td><td>${h(t.weekdays[d.weekday])}</td>${cols.map(() => '<td></td>').join('')}<td></td>
+            </tr>`).join('')}
+            <tr class="total"><td colspan="2">${h(t.total)}</td>${cols.map(() => '<td></td>').join('')}<td></td></tr>
+          </tbody>
+        </table>
+        <div class="manual-side">
           <table class="handwrite">
-            ${[t.workDays, t.travel, t.meal, t.allowancesTotal].map((label) => `<tr class="${label === t.allowancesTotal ? 'total' : ''}"><td>${h(label)}</td><td style="width:45%"></td></tr>`).join('')}
+            <tr><td>${h(t.expected)}</td><td ${R}><strong>${fmtHours(report.expectedSeconds)} h</strong></td></tr>
+            <tr class="total"><td>${h(t.difference)}</td><td></td></tr>
           </table>
+          <div class="allowances">
+            <div class="allowances-title">${h(t.allowances)}</div>
+            <table class="handwrite">
+              ${[t.workDays, t.travel, t.meal, t.allowancesTotal].map((label) => `<tr class="${label === t.allowancesTotal ? 'total' : ''}"><td>${h(label)}</td><td style="width:45%"></td></tr>`).join('')}
+            </table>
+          </div>
+          <div class="signature">${h(t.signature)}:</div>
         </div>
       </div>
     </section>`).join('');
 
   const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>${PDF_STYLE}
-    table.handwrite td, tr.handwrite td { border: 1px solid #94a3b8; height: 4.6mm; }
+    /* Exactly 4.6 mm per row, padding included: 31 days, header and total fit one landscape page */
+    table.handwrite td, tr.handwrite td { border: 1px solid #94a3b8; height: 4.6mm; padding-top: 0; padding-bottom: 0; }
+    .manual-layout { display: flex; gap: 14px; align-items: flex-start; }
+    .manual-layout > table { flex: 1; }
+    .manual-side { width: 30%; display: flex; flex-direction: column; gap: 10px; }
+    .manual-side .allowances { width: 100%; margin-top: 0; }
+    .manual-side .signature { margin-top: 24px; padding-top: 4px; border-top: 1px solid #111827; font-size: 10px; }
     tr.manual-title td { padding-top: 12px; font-weight: 700; border-bottom: 1px solid #94a3b8; }
     .manual-hint { margin: -4px 0 6px; font-size: 9.5px; font-style: italic; color: #64748b; }
   </style></head><body>
