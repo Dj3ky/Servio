@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Loader2, Pencil, Trash2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, Loader2, Pencil, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { cn, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -70,6 +70,8 @@ export default function MeetingDetailPage() {
   const onHold = entries.filter(e => e.entryStatus === 'on_hold').length;
   const tasksCreated = meeting.tasks.filter(task => task.meetingId === meeting.id).length;
   const tasksClosed = meeting.tasks.filter(task => task.completedMeetingId === meeting.id).length;
+
+  const allCollapsed = groups.length > 0 && groups.every(g => collapsed.has(g.key));
 
   function toggleGroup(key: string) {
     setCollapsed(prev => {
@@ -140,6 +142,16 @@ export default function MeetingDetailPage() {
       )}
 
       <div className="space-y-3">
+        {groups.length > 1 && (
+          <div className="flex justify-end">
+            <Button type="button" variant="outline" size="sm" className="h-8"
+              onClick={() => setCollapsed(allCollapsed ? new Set() : new Set(groups.map(g => g.key)))}>
+              {allCollapsed
+                ? <><ChevronsUpDown className="h-3.5 w-3.5 mr-1.5" />{t('pm.meetings.expandAll')}</>
+                : <><ChevronsDownUp className="h-3.5 w-3.5 mr-1.5" />{t('pm.meetings.collapseAll')}</>}
+            </Button>
+          </div>
+        )}
         {groups.map(group => {
           const isCollapsed = collapsed.has(group.key);
           const accent = employeeAccent(group.employeeId, employeeOrder);

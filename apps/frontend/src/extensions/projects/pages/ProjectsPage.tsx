@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Link2, Plus, Search, ChevronRight, LayoutList, Users, ChevronDown, ChevronUp, Printer, FileUp, FileDown, ArrowUp, ArrowDown, MoreHorizontal } from 'lucide-react';
+import { Link2, Plus, Search, ChevronRight, LayoutList, Users, ChevronDown, ChevronUp, ChevronsDownUp, ChevronsUpDown, Printer, FileUp, FileDown, ArrowUp, ArrowDown, MoreHorizontal } from 'lucide-react';
 import { kimaiSafeName } from '@servio/shared';
 import { api } from '@/lib/api';
 import { formatDate, normalizeAmountInput } from '@/lib/utils';
@@ -118,13 +118,20 @@ export default function ProjectsPage() {
   const [toggledGroups, setToggledGroups] = useState<Set<string>>(new Set());
   const seesAllGroups = user?.role === 'admin' || user?.role === 'manager';
 
-  // Admins and managers start with every group open; everyone else only with their own.
-  // The archive starts fully collapsed (it can get long), except while searching.
+  // Groups start collapsed; non-admins keep their own group open on the active tab.
+  // While searching every group is open so the hits are visible.
+  function isGroupCollapsedByDefault(key: string) {
+    if (debouncedSearch) return false;
+    return archiveMode || seesAllGroups || key !== user?.id;
+  }
+
   function isGroupCollapsed(key: string) {
-    const collapsedByDefault = archiveMode
-      ? !debouncedSearch
-      : !seesAllGroups && key !== user?.id;
-    return collapsedByDefault !== toggledGroups.has(key);
+    return isGroupCollapsedByDefault(key) !== toggledGroups.has(key);
+  }
+
+  // Expand/collapse all: toggle exactly the groups whose default differs from the target
+  function setAllGroupsCollapsed(collapse: boolean) {
+    setToggledGroups(new Set(grouped.filter(g => isGroupCollapsedByDefault(g.key) !== collapse).map(g => g.key)));
   }
 
   function toggleGroup(key: string) {
@@ -338,6 +345,7 @@ export default function ProjectsPage() {
     }
     return sortByEmployeeOrder(groups, employeeOrder);
   }, [projects, employeeOrder]);
+  const allGroupsCollapsed = grouped.length > 0 && grouped.every(g => isGroupCollapsed(g.key));
 
   // Swap a user with the neighbouring visible group, keeping positions of users hidden by filters
   function moveGroup(key: string, direction: -1 | 1) {
@@ -665,8 +673,15 @@ export default function ProjectsPage() {
         {archiveMode && debouncedSearch && (
           <span className="text-xs text-muted-foreground">{t('pm.projects.searchAllYears')}</span>
         )}
+        {groupByEmployee && grouped.length > 1 && (
+          <Button type="button" variant="outline" size="sm" className="ml-auto h-9" onClick={() => setAllGroupsCollapsed(!allGroupsCollapsed)}>
+            {allGroupsCollapsed
+              ? <><ChevronsUpDown className="h-3.5 w-3.5 mr-1.5" />{t('pm.meetings.expandAll')}</>
+              : <><ChevronsDownUp className="h-3.5 w-3.5 mr-1.5" />{t('pm.meetings.collapseAll')}</>}
+          </Button>
+        )}
         {/* List / grouped view: changes layout, not data, so it sits apart from the filters */}
-        <div className="ml-auto flex gap-0.5 rounded-md bg-muted p-0.5">
+        <div className={`${groupByEmployee && grouped.length > 1 ? '' : 'ml-auto '}flex gap-0.5 rounded-md bg-muted p-0.5`}>
           {([
             { grouped: false, icon: LayoutList, label: t('pm.groupBy.list') },
             { grouped: true, icon: Users, label: t('pm.groupBy.employee') },
