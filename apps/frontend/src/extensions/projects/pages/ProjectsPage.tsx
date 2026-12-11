@@ -146,10 +146,12 @@ export default function ProjectsPage() {
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [createInKimai, setCreateInKimai] = useState(true);
-  const { data: kimaiStatus } = useKimaiStatus();
+  const { data: kimaiStatus, isLoading: kimaiStatusLoading, isError: kimaiStatusError } = useKimaiStatus();
   const offerKimai = !!kimaiStatus?.configured && !editingId;
   const hasCustomer = !!form.customerName.trim();
   const kimaiCustomer = useKimaiCustomerChoice(form.customerName, dialogOpen && offerKimai && createInKimai && hasCustomer);
+  // Saving before these load would silently skip Kimai, so a new project waits for them
+  const kimaiPending = !editingId && (kimaiStatusLoading || (offerKimai && createInKimai && hasCustomer && kimaiCustomer.isLoading));
   const csvInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -296,7 +298,7 @@ export default function ProjectsPage() {
     mutationFn: (body: typeof form) =>
       editingId
         ? api.patch<PmProject>(`/pm/projects/${editingId}`, body)
-        : api.post<PmProject>('/pm/projects', body),
+        : api.post<PmProject>('/pm/projects', { ...body, kimaiRequested: offerKimai && createInKimai }),
     onSuccess: (project) => {
       qc.invalidateQueries({ queryKey: ['pm-projects'] });
       qc.invalidateQueries({ queryKey: ['pm-report'] });
@@ -317,6 +319,7 @@ export default function ProjectsPage() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (mutation.isPending || kimaiPending) return;
     mutation.mutate({
       ...form,
       employeeId: form.employeeId || null as any,
@@ -863,6 +866,9 @@ export default function ProjectsPage() {
               <label className="text-sm font-medium">{t('pm.fields.notes')}</label>
               <Textarea placeholder={t('pm.fields.notes') + '...'} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={3} />
             </div>
+            {!editingId && kimaiStatusError && (
+              <p className="text-xs text-destructive">{t('pm.kimai.statusUnknown')}</p>
+            )}
             {offerKimai && (
               <div className="rounded-md border p-3 space-y-3">
                 <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
@@ -883,7 +889,7 @@ export default function ProjectsPage() {
             )}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>{t('common.cancel')}</Button>
-              <Button type="submit" disabled={mutation.isPending}>{mutation.isPending ? t('common.loading') : t('common.save')}</Button>
+              <Button type="submit" disabled={mutation.isPending || kimaiPending}>{mutation.isPending || kimaiPending ? t('common.loading') : t('common.save')}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

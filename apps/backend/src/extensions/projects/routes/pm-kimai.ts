@@ -317,18 +317,45 @@ router.post('/create/:projectId', requireRole('projects', 'manage'), handle(asyn
   if (!project) { res.status(404).json({ error: 'errors.not_found' }); return; }
   if (project.kimaiProjectId !== null) { res.status(409).json({ error: 'errors.kimai_project_has_link' }); return; }
 
-  // Checked first so an invalid project name doesn't leave a new customer behind in Kimai
-  requireValidKimaiName(project.name);
+  // Logged either way, so a project that never reached Kimai can be traced afterwards
+  const audit = (payload: Record<string, unknown>) => createAuditLog({
+    userId: req.auth!.userId, userEmail: req.auth!.email, action: 'update', entityType: 'pm_project', entityId: project.id, payload, req,
+  });
 
-  const connection = await requireKimaiConnection();
-  const customerId = 'customerId' in parsed.data
-    ? parsed.data.customerId
-    : (await createKimaiCustomer(connection, parsed.data.newCustomerName)).id;
-  const kimaiProject = await createKimaiProject(connection, { name: project.name, projectNumber: project.projectNumber, customerId });
+  let connection: KimaiConnection;
+  let kimaiProject: Awaited<ReturnType<typeof createKimaiProject>>;
+  let newCustomerId: number | undefined;
+  try {
+    // Checked first so an invalid project name doesn't leave a new customer behind in Kimai
+    requireValidKimaiName(project.name);
+
+    connection = await requireKimaiConnection();
+    if ('customerId' in parsed.data) {
+      kimaiProject = await createKimaiProject(connection, { name: project.name, projectNumber: project.projectNumber, customerId: parsed.data.customerId });
+    } else {
+      newCustomerId = (await createKimaiCustomer(connection, parsed.data.newCustomerName)).id;
+      kimaiProject = await createKimaiProject(connection, { name: project.name, projectNumber: project.projectNumber, customerId: newCustomerId });
+    }
+  } catch (err) {
+    await audit({
+      kimai: 'create_failed',
+      error: err instanceof KimaiError ? err.code : err instanceof Error ? err.message : String(err),
+      ...(err instanceof KimaiError && err.details?.length ? { details: err.details.join('; ') } : {}),
+      // A customer created just before the project failed stays in Kimai
+      ...(newCustomerId !== undefined ? { kimaiCustomerCreated: newCustomerId } : {}),
+    });
+    throw err;
+  }
 
   await db.update(pmProjects)
     .set({ kimaiProjectId: kimaiProject.id, kimaiProjectName: kimaiProject.name, updatedAt: new Date() })
     .where(eq(pmProjects.id, project.id));
+  await audit({
+    kimai: 'created',
+    kimaiProjectId: kimaiProject.id,
+    kimaiProjectName: kimaiProject.name,
+    ...('customerId' in parsed.data ? { kimaiCustomerId: parsed.data.customerId } : { kimaiCustomerCreated: newCustomerId }),
+  });
   await refreshAfterLink(connection, project.id, kimaiProject.id);
   res.status(201).json({ kimaiProjectId: kimaiProject.id, kimaiProjectName: kimaiProject.name });
 }));

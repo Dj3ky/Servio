@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { z } from 'zod';
 import { eq, ne, ilike, sql, and, or, desc, inArray } from 'drizzle-orm';
 import { createPmProjectSchema, updatePmProjectSchema, createPmPhaseSchema, updatePmPhaseSchema, createPmInvoiceSchema, updatePmInvoiceSchema, updatePmEmployeeOrderSchema, swapPmProjectOrderSchema, createPmTaskSchema, updatePmTaskSchema, pmProjectNoteSchema } from '@servio/shared';
 import { db } from '../../../db';
@@ -398,8 +399,11 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
 });
 
 // Create project
+// Whether "Also create in Kimai" was ticked; only recorded in the audit log, so a missing Kimai entry can be told apart from an unticked box
+const createPmProjectRequestSchema = createPmProjectSchema.extend({ kimaiRequested: z.boolean().optional() });
+
 router.post('/', requireRole('projects', 'manage'), async (req: Request, res: Response): Promise<void> => {
-  const parsed = createPmProjectSchema.safeParse(req.body);
+  const parsed = createPmProjectRequestSchema.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: 'errors.validation', details: parsed.error.flatten().fieldErrors }); return; }
 
   const [project] = await db.insert(pmProjects).values({
@@ -418,6 +422,15 @@ router.post('/', requireRole('projects', 'manage'), async (req: Request, res: Re
     notes: parsed.data.notes ?? null,
   }).returning();
 
+  await createAuditLog({
+    userId: req.auth!.userId,
+    userEmail: req.auth!.email,
+    action: 'create',
+    entityType: 'pm_project',
+    entityId: project.id,
+    payload: { projectNumber: project.projectNumber, name: project.name, kimai: parsed.data.kimaiRequested ? 'requested' : 'not_requested' },
+    req,
+  });
   res.status(201).json(project);
 });
 
