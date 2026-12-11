@@ -236,15 +236,26 @@ export async function createKimaiCustomer(connection: KimaiConnection, name: str
   });
 }
 
-export async function createKimaiProject(connection: KimaiConnection, project: { name: string; projectNumber: string; customerId: number }) {
+export async function createKimaiProject(
+  connection: KimaiConnection,
+  project: { name: string; projectNumber: string; customerId: number; endDate: string | null },
+) {
   const number = kimaiSafeName(project.projectNumber);
   return kimaiRequest<KimaiProject>(connection, 'POST', '/projects', {
     name: requireValidKimaiName(project.name),
     customer: project.customerId,
     // Kimai's number field is short; longer work order numbers are left out rather than cut
     ...(number && number.length <= MAX_NUMBER_LENGTH ? { number } : {}),
+    // The Servio deadline (YYYY-MM-DD). Kimai allows no new time entries after it.
+    ...(project.endDate ? { end: project.endDate } : {}),
     visible: true,
     billable: true,
     globalActivities: true,
   });
+}
+
+// Moves the project end in Kimai along with the Servio deadline; an empty value removes the end.
+// PATCH leaves every other field as it is.
+export function updateKimaiProjectEnd(connection: KimaiConnection, kimaiProjectId: number, endDate: string | null) {
+  return kimaiRequest<KimaiProject>(connection, 'PATCH', `/projects/${kimaiProjectId}`, { end: endDate ?? '' });
 }

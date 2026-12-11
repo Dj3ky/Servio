@@ -66,6 +66,7 @@ async function findProject(id: string) {
     id: pmProjects.id,
     name: pmProjects.name,
     projectNumber: pmProjects.projectNumber,
+    endDate: pmProjects.endDate,
     kimaiProjectId: pmProjects.kimaiProjectId,
   }).from(pmProjects).where(eq(pmProjects.id, id)).limit(1);
   return project;
@@ -330,11 +331,12 @@ router.post('/create/:projectId', requireRole('projects', 'manage'), handle(asyn
     requireValidKimaiName(project.name);
 
     connection = await requireKimaiConnection();
+    const fields = { name: project.name, projectNumber: project.projectNumber, endDate: project.endDate };
     if ('customerId' in parsed.data) {
-      kimaiProject = await createKimaiProject(connection, { name: project.name, projectNumber: project.projectNumber, customerId: parsed.data.customerId });
+      kimaiProject = await createKimaiProject(connection, { ...fields, customerId: parsed.data.customerId });
     } else {
       newCustomerId = (await createKimaiCustomer(connection, parsed.data.newCustomerName)).id;
-      kimaiProject = await createKimaiProject(connection, { name: project.name, projectNumber: project.projectNumber, customerId: newCustomerId });
+      kimaiProject = await createKimaiProject(connection, { ...fields, customerId: newCustomerId });
     }
   } catch (err) {
     await audit({

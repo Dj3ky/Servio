@@ -26,7 +26,7 @@ import { ProjectNotesHint } from '../ProjectNotesHint';
 import { ProjectNoteCount } from '../ProjectNotesTab';
 import { NameSuggestionLists } from '../nameSuggestions';
 import { isPastDue } from '../dates';
-import { KimaiCustomerField, kimaiErrorMessage, useKimaiCustomerChoice, useKimaiStatus } from '../kimai';
+import { KimaiCustomerField, kimaiErrorMessage, kimaiWarningMessage, useKimaiCustomerChoice, useKimaiStatus, type KimaiWarning } from '../kimai';
 
 interface PmProject {
   id: string;
@@ -297,13 +297,14 @@ export default function ProjectsPage() {
   const mutation = useMutation({
     mutationFn: (body: typeof form) =>
       editingId
-        ? api.patch<PmProject>(`/pm/projects/${editingId}`, body)
-        : api.post<PmProject>('/pm/projects', { ...body, kimaiRequested: offerKimai && createInKimai }),
+        ? api.patch<PmProject & { kimaiWarning?: KimaiWarning }>(`/pm/projects/${editingId}`, body)
+        : api.post<PmProject & { kimaiWarning?: KimaiWarning }>('/pm/projects', { ...body, kimaiRequested: offerKimai && createInKimai }),
     onSuccess: (project) => {
       qc.invalidateQueries({ queryKey: ['pm-projects'] });
       qc.invalidateQueries({ queryKey: ['pm-report'] });
       qc.invalidateQueries({ queryKey: ['pm-name-suggestions'] });
       toast.success(editingId ? t('pm.projects.savedOk') : t('pm.projects.createdOk'));
+      if (project.kimaiWarning) toast.error(t('pm.kimai.endSyncFailed', { reason: kimaiWarningMessage(project.kimaiWarning, t) }), { duration: 10000 });
       setDialogOpen(false);
       if (offerKimai && createInKimai) void createProjectInKimai(project.id);
     },

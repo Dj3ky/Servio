@@ -13,6 +13,7 @@ import { documentUpload } from '../../../middleware/upload';
 import { readCsvRows, escapeCsv } from '../../../utils/csv';
 import { sendMail } from '../../../services/email';
 import { createAuditLog } from '../../../utils/audit';
+import { KimaiError, loadKimaiConnection, updateKimaiProjectEnd } from '../kimai';
 import { loadSheetProject, generateProjectSheetPdf, sheetFilename, sheetText, escapeHtml } from '../projectSheet';
 import path from 'path';
 import fs from 'fs/promises';
@@ -435,6 +436,28 @@ router.post('/', requireRole('projects', 'manage'), async (req: Request, res: Re
 });
 
 // Update project
+// Kimai blocks new time entries after a project's end, so a moved deadline is sent along.
+// The Servio change is already saved; a Kimai failure comes back as a warning and goes to the audit log.
+async function syncKimaiEnd(req: Request, projectId: string, kimaiProjectId: number, endDate: string | null) {
+  const connection = await loadKimaiConnection();
+  if (!connection) return null;
+  const audit = (payload: Record<string, unknown>) => createAuditLog({
+    userId: req.auth!.userId, userEmail: req.auth!.email, action: 'update', entityType: 'pm_project', entityId: projectId, payload, req,
+  });
+  try {
+    await updateKimaiProjectEnd(connection, kimaiProjectId, endDate);
+    await audit({ kimai: 'end_updated', kimaiProjectId, end: endDate });
+    return null;
+  } catch (err) {
+    if (!(err instanceof KimaiError)) console.error('[pm] Kimai end date update failed:', err);
+    const warning = err instanceof KimaiError
+      ? { code: err.code, details: err.details ?? [] }
+      : { code: 'errors.kimai_unavailable', details: [] };
+    await audit({ kimai: 'end_update_failed', kimaiProjectId, end: endDate, error: warning.code, ...(warning.details.length ? { details: warning.details.join('; ') } : {}) });
+    return warning;
+  }
+}
+
 router.patch('/:id', requireRole('projects', 'manage'), async (req: Request, res: Response): Promise<void> => {
   const parsed = updatePmProjectSchema.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: 'errors.validation', details: parsed.error.flatten().fieldErrors }); return; }
@@ -444,6 +467,7 @@ router.patch('/:id', requireRole('projects', 'manage'), async (req: Request, res
   const completedAtUpdate = 'status' in parsed.data
     ? parsed.data.status === 'completed' ? { completedAt: new Date() } : { completedAt: null, billingClosed: false }
     : {};
+  const [before] = await db.select({ endDate: pmProjects.endDate }).from(pmProjects).where(eq(pmProjects.id, req.params.id)).limit(1);
   const [updated] = await db.update(pmProjects).set({
     ...rest,
     ...(invoicedAmount != null ? { invoicedAmount } : {}),
@@ -452,7 +476,11 @@ router.patch('/:id', requireRole('projects', 'manage'), async (req: Request, res
   }).where(eq(pmProjects.id, req.params.id)).returning();
   if (!updated) { res.status(404).json({ error: 'errors.not_found' }); return; }
 
-  res.json(updated);
+  const endChanged = 'endDate' in parsed.data && (before?.endDate ?? null) !== (updated.endDate ?? null);
+  const kimaiWarning = endChanged && updated.kimaiProjectId !== null
+    ? await syncKimaiEnd(req, updated.id, updated.kimaiProjectId, updated.endDate)
+    : null;
+  res.json(kimaiWarning ? { ...updated, kimaiWarning } : updated);
 });
 
 // Delete project

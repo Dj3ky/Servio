@@ -1257,7 +1257,8 @@
       "savedOnlyNoCustomer": "Project saved in Servio only because it has no customer. You can link it on the Hours tab.",
       "savedOnlyUnavailable": "Project saved in Servio only because a Kimai customer could not be selected. You can link it on the Hours tab.",
       "savedOnlyFailed": "Project saved in Servio only. Kimai: {{reason}} You can link it on the Hours tab.",
-      "statusUnknown": "Could not check whether Kimai is set up, so this project will be saved in Servio only. You can link it on the Hours tab."
+      "endSyncFailed": "Deadline saved in Servio, but the project end in Kimai could not be changed: {{reason}} Change it in Kimai by hand, or people may be unable to record time on this project.",
+      "statusUnknown":"Could not check whether Kimai is set up, so this project will be saved in Servio only. You can link it on the Hours tab."
     },
     "invoices": {
       "tabIssued": "Invoices issued",

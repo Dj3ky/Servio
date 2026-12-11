@@ -22,7 +22,7 @@ import { ProjectDocumentUploadDialog } from '../ProjectDocumentUploadDialog';
 import { ProjectTasksTab } from '../ProjectTasksTab';
 import { ProjectHoursTab } from '../ProjectHoursTab';
 import { ProjectNotesTab, type PmNote } from '../ProjectNotesTab';
-import { useKimaiStatus } from '../kimai';
+import { kimaiWarningMessage, useKimaiStatus, type KimaiWarning } from '../kimai';
 import type { LabourCostData } from '../LabourCostPanel';
 import { formatHours } from '../hoursFormat';
 import { NameSuggestionLists } from '../nameSuggestions';
@@ -315,13 +315,14 @@ export function ProjectDetailView({ projectId: id, embedded = false, onDeleted }
   });
 
   const updateProject = useMutation({
-    mutationFn: (body: Record<string, string>) => api.patch(`/pm/projects/${id}`, body),
-    onSuccess: () => {
+    mutationFn: (body: Record<string, string>) => api.patch<{ kimaiWarning?: KimaiWarning }>(`/pm/projects/${id}`, body),
+    onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ['pm-project', id] });
       qc.invalidateQueries({ queryKey: ['pm-projects'] });
       qc.invalidateQueries({ queryKey: ['pm-report'] });
       qc.invalidateQueries({ queryKey: ['pm-name-suggestions'] });
       toast.success(t('pm.projects.savedOk'));
+      if (result?.kimaiWarning) toast.error(t('pm.kimai.endSyncFailed', { reason: kimaiWarningMessage(result.kimaiWarning, t) }), { duration: 10000 });
       setEditDialogOpen(false);
     },
     onError: () => toast.error(t('pm.projects.saveError')),

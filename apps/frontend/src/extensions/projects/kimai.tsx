@@ -35,6 +35,13 @@ export function kimaiErrorMessage(err: unknown, t: (key: string) => string): str
   return details ? `${t(err.code)} (${details})` : t(err.code);
 }
 
+// A Kimai problem the server reports next to a saved Servio change, e.g. a deadline that could not be moved in Kimai
+export interface KimaiWarning { code: string; details: string[]; }
+
+export function kimaiWarningMessage(warning: KimaiWarning, t: (key: string) => string): string {
+  return warning.details.length ? `${t(warning.code)} (${warning.details.join('; ')})` : t(warning.code);
+}
+
 // Kimai requires a customer on every project. An exact name match is preselected and any other
 // name defaults to creating a new customer; either way the choice stays visible to confirm or change.
 export function useKimaiCustomerChoice(customerName: string, enabled: boolean) {

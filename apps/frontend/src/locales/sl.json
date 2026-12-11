@@ -1281,7 +1281,8 @@
       "savedOnlyNoCustomer": "Projekt je shranjen samo v Servio, ker nima stranke. Povežete ga lahko na zavihku Ure.",
       "savedOnlyUnavailable": "Projekt je shranjen samo v Servio, ker stranke v Kimai ni bilo mogoče izbrati. Povežete ga lahko na zavihku Ure.",
       "savedOnlyFailed": "Projekt je shranjen samo v Servio. Kimai: {{reason}} Povežete ga lahko na zavihku Ure.",
-      "statusUnknown": "Ni bilo mogoče preveriti, ali je Kimai nastavljen, zato bo projekt shranjen samo v Servio. Povežete ga lahko na zavihku Ure."
+      "endSyncFailed": "Rok je shranjen v Servio, konca projekta v Kimai pa ni bilo mogoče spremeniti: {{reason}} Spremenite ga v Kimai ročno, sicer na ta projekt morda ne bo mogoče vpisovati ur.",
+      "statusUnknown":"Ni bilo mogoče preveriti, ali je Kimai nastavljen, zato bo projekt shranjen samo v Servio. Povežete ga lahko na zavihku Ure."
     },
     "invoices": {
       "tabIssued": "Izdane fakture",
