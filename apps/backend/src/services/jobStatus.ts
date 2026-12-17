@@ -1,5 +1,11 @@
+import { EventEmitter } from 'events';
+
 // Last run of every background job, for the system status page.
 // Kept in memory: after a restart a job shows "not run yet" until its next run.
+
+// Emits 'changed' when something the status indicator shows may have changed:
+// a job starting to fail or recovering, a backup finishing
+export const statusEvents = new EventEmitter();
 
 export interface JobRun {
   name: string;
@@ -36,6 +42,7 @@ function job(name: string) {
 // Runs fn and records the outcome; the error is rethrown so callers keep their own handling
 export async function trackJob<T>(name: string, fn: () => Promise<T>): Promise<T> {
   const j = job(name);
+  const before = j.lastOk;
   const started = Date.now();
   j.running = true;
   j.runFailed = false;
@@ -54,6 +61,7 @@ export async function trackJob<T>(name: string, fn: () => Promise<T>): Promise<T
     j.running = false;
     j.lastFinishedAt = new Date().toISOString();
     j.lastDurationMs = Date.now() - started;
+    if (j.lastOk !== before) statusEvents.emit('changed');
   }
 }
 

@@ -8,6 +8,7 @@ export const WsEventType = {
   inbox_count: 'inbox_count',
   permissions_updated: 'permissions_updated',
   user_updated: 'user_updated',
+  system_status: 'system_status',
 } as const;
 export type WsEventType = (typeof WsEventType)[keyof typeof WsEventType];
 

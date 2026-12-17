@@ -1646,6 +1646,15 @@
       "uptime": "Running for",
       "node": "Node.js",
       "memory": "Memory"
+    },
+    "indicator": {
+      "title": "System status",
+      "allOk": "Everything is working",
+      "lastChecked": "Connections last checked {{time}}",
+      "notChecked": "First check runs shortly after the server starts.",
+      "open": "Open system status",
+      "stale": "The background check has not run for a while.",
+      "jobFailing": "Failing"
     }
   }
 }

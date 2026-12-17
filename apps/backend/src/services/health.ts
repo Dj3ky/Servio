@@ -7,7 +7,8 @@ import { verifySmtpConnection } from './email';
 import { testImapConnection } from './imap';
 import { backupDir } from './backup';
 import { readBackupStatus, type BackupStatus, type BackupWarning } from './backupCheck';
-import { listJobs, type JobRun } from './jobStatus';
+import cron from 'node-cron';
+import { listJobs, statusEvents, type JobRun } from './jobStatus';
 import { getUpdateStatus } from './update';
 
 // Everything the admin needs to see at a glance whether Servio is healthy.
@@ -195,11 +196,13 @@ const rank: Record<HealthLevel, number> = { disabled: 0, ok: 1, warning: 2, erro
 export const worst = (levels: HealthLevel[]): HealthLevel =>
   levels.reduce<HealthLevel>((w, l) => (rank[l] > rank[w] ? l : w), 'ok');
 
-export async function getSystemStatus(): Promise<SystemStatus> {
+async function projectsEnabled(): Promise<boolean> {
   const { isProjectsExtensionEnabled } = await import('../extensions/projects');
-  const pmEnabled = await isProjectsExtensionEnabled().catch(() => false);
+  return isProjectsExtensionEnabled().catch(() => false);
+}
 
-  const checks = await Promise.all([
+function runConnectionChecks(pmEnabled: boolean): Promise<HealthCheck[]> {
+  return Promise.all([
     timed('database', async () => {
       const [row] = (await db.execute(sql`select version() as version, pg_database_size(current_database())::bigint as size`)).rows as { version: string; size: string }[];
       return { status: 'ok', info: { version: row.version.split(' ').slice(0, 2).join(' '), sizeBytes: Number(row.size) } };
@@ -221,21 +224,31 @@ export async function getSystemStatus(): Promise<SystemStatus> {
     }),
     timed('disk', diskCheck),
   ]);
+}
 
-  const backup = await backupHealth().catch((err): BackupHealth => ({
+const backupHealthSafe = () => backupHealth().catch((err): BackupHealth => ({
     status: 'error', problems: ['health.backup.unreadable'], enabled: false, schedule: null, toNas: false,
     newestFile: null, newestAt: null, newestSize: null, lastAttemptAt: null, lastSuccessAt: null,
     lastError: err instanceof Error ? err.message : String(err), lastNasCopyAt: null, lastNasError: null,
     checkOk: null, checkedFile: null, checkedAt: null, warnings: [], rowCounts: null,
-  }));
+}));
 
-  const jobs = listJobs()
-    .filter((j) => pmEnabled || !j.name.startsWith('pm_'))
-    .map((j) => ({ ...j, status: jobLevel(j) }));
+const jobsFor = (pmEnabled: boolean) => listJobs()
+  .filter((j) => pmEnabled || !j.name.startsWith('pm_'))
+  .map((j) => ({ ...j, status: jobLevel(j) }));
+
+// Full status for the status page: connections are tested live, and the result also refreshes the top bar indicator
+export async function getSystemStatus(): Promise<SystemStatus> {
+  const pmEnabled = await projectsEnabled();
+  const checks = await runConnectionChecks(pmEnabled);
+  const checkedAt = new Date().toISOString();
+  lastChecks = { checkedAt, checks };
+  const [backup, jobs] = [await backupHealthSafe(), jobsFor(pmEnabled)];
+  void publishSummary();
 
   const update = getUpdateStatus();
   return {
-    checkedAt: new Date().toISOString(),
+    checkedAt,
     overall: worst([...checks.map((c) => c.status), backup.status, ...jobs.map((j) => j.status)]),
     checks,
     backup,
@@ -247,4 +260,112 @@ export async function getSystemStatus(): Promise<SystemStatus> {
       memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
     },
   };
+}
+
+// --- Top bar indicator ---
+// Connections are tested in the background every 15 minutes; backups and jobs are read fresh each time,
+// which is cheap. Admins get the summary pushed whenever it changes.
+
+export const MONITOR_SCHEDULE = '*/15 * * * *';
+// Past this, the background check itself has stopped and the indicator says so
+export const STALE_AFTER_MINUTES = 40;
+
+export type SummaryProblem =
+  | { kind: 'check'; key: string; status: HealthLevel; message: string | null }
+  | { kind: 'backup'; status: HealthLevel; problems: string[] }
+  | { kind: 'job'; name: string; message: string | null }
+  | { kind: 'stale' };
+
+export interface SystemSummary {
+  overall: HealthLevel;
+  // When connections were last tested; null before the first background check
+  checkedAt: string | null;
+  problems: SummaryProblem[];
+}
+
+let lastChecks: { checkedAt: string; checks: HealthCheck[] } | null = null;
+
+export function summarize(input: {
+  checks: HealthCheck[] | null;
+  checkedAt: string | null;
+  backup: Pick<BackupHealth, 'status' | 'problems'>;
+  jobs: (JobRun & { status: HealthLevel })[];
+  now: Date;
+}): SystemSummary {
+  const problems: SummaryProblem[] = [];
+  const levels: HealthLevel[] = [];
+
+  for (const c of input.checks ?? []) {
+    if (c.status === 'warning' || c.status === 'error') {
+      problems.push({ kind: 'check', key: c.key, status: c.status, message: c.message ?? null });
+      levels.push(c.status);
+    }
+  }
+  if (input.backup.status === 'warning' || input.backup.status === 'error') {
+    problems.push({ kind: 'backup', status: input.backup.status, problems: input.backup.problems });
+    levels.push(input.backup.status);
+  }
+  for (const j of input.jobs) {
+    if (j.status === 'error') {
+      problems.push({ kind: 'job', name: j.name, message: j.lastError });
+      levels.push('error');
+    }
+  }
+  if (input.checkedAt && (input.now.getTime() - new Date(input.checkedAt).getTime()) / 60_000 > STALE_AFTER_MINUTES) {
+    problems.push({ kind: 'stale' });
+    levels.push('warning');
+  }
+
+  return { overall: worst(levels), checkedAt: input.checkedAt, problems };
+}
+
+export async function getSystemSummary(): Promise<SystemSummary> {
+  const pmEnabled = await projectsEnabled();
+  const backup = await backupHealthSafe();
+  return summarize({
+    checks: lastChecks?.checks ?? null,
+    checkedAt: lastChecks?.checkedAt ?? null,
+    backup,
+    jobs: jobsFor(pmEnabled),
+    now: new Date(),
+  });
+}
+
+let lastPushed = '';
+
+// Sends the summary to everyone who may manage settings, only when it changed
+async function publishSummary(): Promise<void> {
+  try {
+    const summary = await getSystemSummary();
+    // checkedAt alone changes every run; only what the indicator shows counts
+    const signature = JSON.stringify([summary.overall, summary.problems]);
+    if (signature === lastPushed) return;
+    lastPushed = signature;
+    const [{ sendToRoles }, { getPermissions }] = await Promise.all([import('../ws'), import('./permissionsService')]);
+    sendToRoles(getPermissions().settings.manage, 'system_status', summary);
+  } catch (err) {
+    console.error('[health] Could not publish the status summary:', err);
+  }
+}
+
+async function runMonitor(): Promise<void> {
+  try {
+    const checks = await runConnectionChecks(await projectsEnabled());
+    lastChecks = { checkedAt: new Date().toISOString(), checks };
+  } catch (err) {
+    console.error('[health] Background check failed:', err);
+  }
+  await publishSummary();
+}
+
+export function startHealthMonitor(): void {
+  let pending: NodeJS.Timeout | null = null;
+  // Several changes in a row (a backup finishing, then its job) make one push
+  statusEvents.on('changed', () => {
+    if (pending) clearTimeout(pending);
+    pending = setTimeout(() => { pending = null; void publishSummary(); }, 1000);
+  });
+  cron.schedule(MONITOR_SCHEDULE, () => { void runMonitor(); });
+  // Soon after startup, once the extensions have loaded
+  setTimeout(() => { void runMonitor(); }, 30_000);
 }

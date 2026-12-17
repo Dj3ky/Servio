@@ -23,7 +23,7 @@ import {
   type UserRole,
 } from '@servio/shared';
 import { createBackup, rescheduleBackup } from '../services/backup';
-import { getSystemStatus } from '../services/health';
+import { getSystemStatus, getSystemSummary } from '../services/health';
 import { db } from '../db';
 import { settings, emailTemplates } from '../db/schema';
 import { requireAuth } from '../middleware/auth';
@@ -358,6 +358,11 @@ router.delete('/templates/:id', requireRole('settings', 'deleteTemplates'), asyn
 // System status: connections tested live, backups, background jobs
 router.get('/system-status', requireRole('settings', 'manage'), async (_req: Request, res: Response): Promise<void> => {
   res.json(await getSystemStatus());
+});
+
+// For the top bar indicator: no live tests, just the last background check plus backups and jobs
+router.get('/system-status/summary', requireRole('settings', 'manage'), async (_req: Request, res: Response): Promise<void> => {
+  res.json(await getSystemSummary());
 });
 
 router.post('/backup/create', requireRole('settings', 'backup'), async (req: Request, res: Response): Promise<void> => {

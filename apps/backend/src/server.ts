@@ -10,6 +10,7 @@ import { startScheduler } from './services/scheduler';
 import { startBackupScheduler } from './services/backup';
 import { checkForUpdates } from './services/update';
 import { registerJob, trackJob } from './services/jobStatus';
+import { startHealthMonitor } from './services/health';
 import { setLicenseTokenFromDb } from './middleware/license';
 import { loadPermissions } from './services/permissionsService';
 import { loadUserAccess } from './services/userAccessService';
@@ -116,6 +117,7 @@ async function start() {
   initWebSocket(server);
   startScheduler();
   startBackupScheduler();
+  startHealthMonitor();
 
   // Initial update check on startup, then daily at 06:00
   registerJob('update_check', '0 6 * * *');

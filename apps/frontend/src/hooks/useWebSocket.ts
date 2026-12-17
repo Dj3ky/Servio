@@ -8,6 +8,7 @@ import { useInboxStore } from '@/stores/inboxStore';
 import { queryClient } from '@/lib/queryClient';
 import { showDesktopNotification, notificationLink } from '@/lib/desktopNotifications';
 import { playNotificationSound } from '@/lib/notificationSound';
+import { SYSTEM_SUMMARY_KEY, type SystemSummary } from '@/components/layout/SystemStatusIndicator';
 import { WsEvent, NotificationCreatedPayload } from '@servio/shared';
 
 export function useWebSocket() {
@@ -116,6 +117,9 @@ export function useWebSocket() {
           setUnreadCount(payload.unreadCount);
           break;
         }
+        case 'system_status':
+          queryClient.setQueryData(SYSTEM_SUMMARY_KEY, event.payload as SystemSummary);
+          break;
       }
     }
 

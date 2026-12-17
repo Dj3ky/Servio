@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { cn } from '@/lib/utils';
 import { NotificationCenter } from './NotificationCenter';
 import { InboxCenter } from './InboxCenter';
+import { SystemStatusIndicator } from './SystemStatusIndicator';
 import { useAuthStore } from '@/stores/authStore';
 import { useCan } from '@/stores/permissionsStore';
 import { api } from '@/lib/api';
@@ -236,6 +237,7 @@ export function Topbar({ onMenuClick, darkMode, onToggleDark }: TopbarProps) {
           {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </Button>
 
+        <SystemStatusIndicator />
         <InboxCenter />
         <NotificationCenter />
 

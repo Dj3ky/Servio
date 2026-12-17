@@ -8,6 +8,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { api } from '@/lib/api';
+import { queryClient } from '@/lib/queryClient';
+import { SYSTEM_SUMMARY_KEY } from '@/components/layout/SystemStatusIndicator';
 import { cn, formatDateTime } from '@/lib/utils';
 import { formatBytes } from './shared';
 
@@ -81,7 +83,12 @@ export function StatusTab() {
   const { t } = useTranslation();
   const { data, isFetching, isError, refetch } = useQuery({
     queryKey: ['system-status'],
-    queryFn: () => api.get<SystemStatus>('/settings/system-status'),
+    queryFn: async () => {
+      const status = await api.get<SystemStatus>('/settings/system-status');
+      // The live check also refreshed the top bar indicator's data
+      queryClient.invalidateQueries({ queryKey: SYSTEM_SUMMARY_KEY });
+      return status;
+    },
     // Live checks contact every service, so only on opening and on request
     staleTime: 0,
     refetchOnWindowFocus: false,

@@ -8,7 +8,7 @@ import { createAuditLog } from '../utils/audit';
 import { notifySystem } from './notify';
 import { saveToSmb, listSmbFiles, deleteFromSmb } from './smb';
 import { checkBackup, describeWarning, readBackupStatus, writeBackupStatus, type BackupCheckResult } from './backupCheck';
-import { registerJob, trackJob } from './jobStatus';
+import { registerJob, statusEvents, trackJob } from './jobStatus';
 
 const execFileAsync = promisify(execFile);
 
@@ -103,6 +103,8 @@ export async function createBackup(): Promise<string> {
   } catch (err) {
     await writeBackupStatus(backupPath, { lastAttemptAt: attemptAt, lastError: err instanceof Error ? err.message : String(err) }).catch(() => {});
     throw err;
+  } finally {
+    statusEvents.emit('changed');
   }
 }
 

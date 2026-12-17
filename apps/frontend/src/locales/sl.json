@@ -1692,6 +1692,15 @@
       "uptime": "Teče že",
       "node": "Node.js",
       "memory": "Pomnilnik"
+    },
+    "indicator": {
+      "title": "Stanje sistema",
+      "allOk": "Vse deluje",
+      "lastChecked": "Povezave zadnjič preverjene {{time}}",
+      "notChecked": "Prvo preverjanje steče kmalu po zagonu strežnika.",
+      "open": "Odpri stanje sistema",
+      "stale": "Preverjanje v ozadju že nekaj časa ni teklo.",
+      "jobFailing": "Ne uspeva"
     }
   }
 }

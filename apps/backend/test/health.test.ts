@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/db', () => ({ db: {} }));
 
-import { evaluateBackupHealth, evaluateDisk, jobLevel, maxBackupAgeHours, worst } from '../src/services/health';
+import { evaluateBackupHealth, evaluateDisk, jobLevel, maxBackupAgeHours, summarize, worst } from '../src/services/health';
 import { listJobs, registerJob, reportJobError, resetJobsForTests, trackJob } from '../src/services/jobStatus';
 import type { BackupCheckResult, BackupStatus } from '../src/services/backupCheck';
 
@@ -134,5 +134,47 @@ describe('job tracking', () => {
     expect(get('pm_kimai_sync')).toMatchObject({ lastOk: false, lastError: 'Kimai unreachable' });
     await trackJob('pm_kimai_sync', async () => {});
     expect(get('pm_kimai_sync').lastOk).toBe(true);
+  });
+});
+
+describe('top bar summary', () => {
+  const okBackup = { status: 'ok' as const, problems: [] };
+  const job = (name: string, lastOk: boolean | null, lastError: string | null = null) => ({
+    name, schedule: '', lastStartedAt: null, lastFinishedAt: null, lastDurationMs: null, lastOk,
+    lastSuccessAt: null, lastError, lastErrorAt: null, running: false, status: jobLevel({ lastOk } as never),
+  });
+  const checks = [
+    { key: 'database', status: 'ok' as const },
+    { key: 'kimai', status: 'disabled' as const },
+  ];
+
+  it('is ok with nothing to report', () => {
+    expect(summarize({ checks, checkedAt: hoursAgo(0.1).toISOString(), backup: okBackup, jobs: [job('digest', true)], now: NOW }))
+      .toEqual({ overall: 'ok', checkedAt: hoursAgo(0.1).toISOString(), problems: [] });
+  });
+
+  it('lists failing connections, backup problems and failing jobs, worst level overall', () => {
+    const s = summarize({
+      checks: [...checks, { key: 'smb', status: 'error', message: 'NT_STATUS_LOGON_FAILURE' }],
+      checkedAt: hoursAgo(0.1).toISOString(),
+      backup: { status: 'warning', problems: ['health.backup.nasFailed'] },
+      jobs: [job('digest', true), job('pm_kimai_sync', false, 'Kimai unreachable'), job('escalation', null)],
+      now: NOW,
+    });
+    expect(s.overall).toBe('error');
+    expect(s.problems).toEqual([
+      { kind: 'check', key: 'smb', status: 'error', message: 'NT_STATUS_LOGON_FAILURE' },
+      { kind: 'backup', status: 'warning', problems: ['health.backup.nasFailed'] },
+      { kind: 'job', name: 'pm_kimai_sync', message: 'Kimai unreachable' },
+    ]);
+  });
+
+  it('warns when the background check has stopped running', () => {
+    const s = summarize({ checks, checkedAt: hoursAgo(1).toISOString(), backup: okBackup, jobs: [], now: NOW });
+    expect(s).toMatchObject({ overall: 'warning', problems: [{ kind: 'stale' }] });
+  });
+
+  it('does not warn before the first background check', () => {
+    expect(summarize({ checks: null, checkedAt: null, backup: okBackup, jobs: [], now: NOW }).overall).toBe('ok');
   });
 });
