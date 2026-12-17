@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { underlineTabsList, underlineTabsTrigger, tabCountBadge } from '@/components/ui/tab-styles';
 import { kimaiErrorMessage } from '../kimai';
 import { formatHours } from '../hoursFormat';
 
@@ -358,10 +359,16 @@ export default function KimaiLinksPage() {
 
       {data && (
         <Tabs value={tab} onValueChange={setTab}>
-          <TabsList className="h-auto flex-wrap justify-start">
-            <TabsTrigger value="unlinked">{t('pm.kimai.links.tabUnlinked')} ({unlinked.length})</TabsTrigger>
-            <TabsTrigger value="kimai">{t('pm.kimai.links.tabKimai')} ({kimaiProjects.length})</TabsTrigger>
-            <TabsTrigger value="linked">{t('pm.kimai.links.tabLinked')} ({data.linked.length})</TabsTrigger>
+          <TabsList className={underlineTabsList}>
+            <TabsTrigger value="unlinked" className={underlineTabsTrigger}>
+              {t('pm.kimai.links.tabUnlinked')}<span className={tabCountBadge}>{unlinked.length}</span>
+            </TabsTrigger>
+            <TabsTrigger value="kimai" className={underlineTabsTrigger}>
+              {t('pm.kimai.links.tabKimai')}<span className={tabCountBadge}>{kimaiProjects.length}</span>
+            </TabsTrigger>
+            <TabsTrigger value="linked" className={underlineTabsTrigger}>
+              {t('pm.kimai.links.tabLinked')}<span className={tabCountBadge}>{data.linked.length}</span>
+            </TabsTrigger>
           </TabsList>
 
           <div className="flex flex-wrap items-center gap-3 mt-4">

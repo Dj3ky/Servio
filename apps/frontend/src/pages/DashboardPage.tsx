@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useCan } from '@/stores/permissionsStore';
-import { formatDateTime } from '@/lib/utils';
+import { formatCurrency, formatDateTime } from '@/lib/utils';
 import { useNavigate } from 'react-router-dom';
 import { FacilityFormDialog } from '@/components/FacilityFormDialog';
 
@@ -85,7 +85,7 @@ const chartStyle = {
 
 function formatRevenue(v: number) {
   if (v === 0) return '—';
-  return `€ ${v.toLocaleString('sl-SI', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return formatCurrency(v);
 }
 
 export default function DashboardPage() {

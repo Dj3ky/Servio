@@ -1,10 +1,11 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useInfiniteQuery } from '@tanstack/react-query';
-import { Upload, ArrowLeft, CheckCircle, XCircle, FilePlus, FileText, Trash2, FileDown, RotateCcw, List, GitCommit, Eye, EyeOff, Building2, SkipForward, Undo2 } from 'lucide-react';
+import { Upload, ChevronRight, Pencil, CheckCircle, XCircle, FilePlus, FileText, Trash2, FileDown, RotateCcw, List, GitCommit, Eye, EyeOff, Building2, SkipForward, Undo2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { underlineTabsList, underlineTabsTrigger, tabCountBadge } from '@/components/ui/tab-styles';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { queryClient } from '@/lib/queryClient';
-import { formatDate, formatDateTime, formatScheduledMonth, isMissedReview, monthsAgo } from '@/lib/utils';
+import { formatCurrency, formatDate, formatDateTime, formatScheduledMonth, isMissedReview, monthsAgo } from '@/lib/utils';
 import { SendAccountingDialog } from '@/components/SendAccountingDialog';
 import { FacilityFormDialog } from '@/components/FacilityFormDialog';
 import { ReviewUploadDialog } from '@/components/ReviewUploadDialog';
@@ -117,7 +118,6 @@ function getToken() {
 export default function FacilityDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { t, i18n } = useTranslation();
-  const navigate = useNavigate();
   const can = useCan();
   const canUpload = can('reviews', 'upload');
   const canResetReview = can('reviews', 'backfill');
@@ -403,31 +403,75 @@ export default function FacilityDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" onClick={() => navigate(-1)} title={t('common.back')}>
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <div>
-          <h1 className="text-2xl font-bold">{facility.name}</h1>
-          <p className="text-sm text-muted-foreground">{facility.customer.name}</p>
+      {/* Header */}
+      <div className="flex items-end gap-4">
+        <div className="flex-1 min-w-0 space-y-1">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-sm text-muted-foreground">
+            <Link to="/contracts" className="hover:text-foreground hover:underline">{t('contracts.title')}</Link>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate text-foreground font-medium" aria-current="page">{facility.name}</span>
+          </nav>
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-2xl font-bold">{facility.name}</h1>
+            {activeContract
+              ? <Badge variant="success">{t('common.active')}</Badge>
+              : <Badge variant="secondary">{t('common.inactive')}</Badge>}
+          </div>
         </div>
         {canManageContracts && (
-          <Button className="ml-auto" onClick={() => setEditDialogOpen(true)}>
-            {t('common.edit')}
+          <Button variant="outline" size="sm" onClick={() => setEditDialogOpen(true)}>
+            <Pencil className="h-3.5 w-3.5 mr-1.5" />{t('common.edit')}
           </Button>
         )}
       </div>
 
+      {/* Who and where, in one compact strip */}
+      <div className="flex flex-wrap items-center gap-x-7 gap-y-2 rounded-lg bg-muted/50 px-4 py-3 text-sm">
+        <span><span className="text-muted-foreground">{t('contracts.customer')} </span><span className="font-medium">{facility.customer.name}</span></span>
+        {facility.customer.contactName && (
+          <span><span className="text-muted-foreground">{t('contracts.contactName')} </span><span className="font-medium">{facility.customer.contactName}</span></span>
+        )}
+        {facility.customer.phone && (
+          <span><span className="text-muted-foreground">{t('common.phone')} </span>{facility.customer.phone}</span>
+        )}
+        {facility.address && (
+          <span><span className="text-muted-foreground">{t('common.address')} </span>{facility.address}</span>
+        )}
+        {activeContract && (
+          <>
+            <span className="hidden sm:inline h-4 w-px bg-border" aria-hidden="true" />
+            <span><span className="text-muted-foreground">{t('contracts.contractNumber')} </span><span className="font-mono">{activeContract.contractNumber}</span></span>
+            <span><span className="text-muted-foreground">{t('contracts.frequency')} </span>{t(`frequency.${activeContract.reviewFrequency}` as any)}</span>
+          </>
+        )}
+      </div>
+
       <Tabs defaultValue="reviews">
-        <TabsList>
-          <TabsTrigger value="reviews">{t('reviews.title')}</TabsTrigger>
-          {canManageInvoices && <TabsTrigger value="invoices">{t('invoices.title')}</TabsTrigger>}
-          <TabsTrigger value="contract">{t('nav.contracts')}</TabsTrigger>
-          {canSeeAuditLog && <TabsTrigger value="auditlog">{t('nav.auditLog')}</TabsTrigger>}
+        <TabsList className={underlineTabsList}>
+          <TabsTrigger value="reviews" className={underlineTabsTrigger}>
+            {t('reviews.title')}
+            {!reviewsLoading && <span className={tabCountBadge}>{reviews.length}</span>}
+          </TabsTrigger>
+          {canManageInvoices && (
+            <TabsTrigger value="invoices" className={underlineTabsTrigger}>
+              {t('invoices.title')}
+              {!invoicesLoading && <span className={tabCountBadge}>{invoices.length}</span>}
+            </TabsTrigger>
+          )}
+          <TabsTrigger value="contract" className={underlineTabsTrigger}>
+            {t('nav.contracts')}
+            <span className={tabCountBadge}>{facility.contracts.length}</span>
+          </TabsTrigger>
+          {canSeeAuditLog && (
+            <TabsTrigger value="auditlog" className={underlineTabsTrigger}>
+              {t('nav.auditLog')}
+              {auditData && <span className={tabCountBadge}>{auditData.pages[0]?.total ?? 0}</span>}
+            </TabsTrigger>
+          )}
         </TabsList>
 
         {/* ── REVIEWS TAB ── */}
-        <TabsContent value="reviews" className="space-y-4">
+        <TabsContent value="reviews" className="mt-4 space-y-4">
           {canUpload && activeContract && !hasCurrentMonthReview && (
             <Card>
               <CardContent className="pt-6 flex items-center justify-between gap-4">
@@ -515,16 +559,18 @@ export default function FacilityDetailPage() {
           <Card>
             <CardHeader className="pb-3 flex flex-row items-center justify-between">
               <div />
-              <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-1">
+              <div className="flex gap-0.5 rounded-md bg-muted p-0.5">
                 <button
+                  aria-pressed={reviewsView === 'table'}
                   onClick={() => setReviewsView('table')}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${reviewsView === 'table' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                  className={`flex h-7 items-center gap-1.5 px-2.5 rounded text-xs font-medium transition-colors ${reviewsView === 'table' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                 >
                   <List className="h-3.5 w-3.5" />{t('reviews.viewTable')}
                 </button>
                 <button
+                  aria-pressed={reviewsView === 'timeline'}
                   onClick={() => setReviewsView('timeline')}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${reviewsView === 'timeline' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                  className={`flex h-7 items-center gap-1.5 px-2.5 rounded text-xs font-medium transition-colors ${reviewsView === 'timeline' ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                 >
                   <GitCommit className="h-3.5 w-3.5" />{t('reviews.viewTimeline')}
                 </button>
@@ -651,7 +697,7 @@ export default function FacilityDetailPage() {
         </TabsContent>
 
         {/* ── INVOICES TAB ── */}
-        <TabsContent value="invoices">
+        <TabsContent value="invoices" className="mt-4">
           <Card>
             <CardContent className="pt-6">
               {invoicesLoading ? <Skeleton className="h-48 w-full" /> : (
@@ -713,7 +759,7 @@ export default function FacilityDetailPage() {
         </TabsContent>
 
         {/* ── CONTRACT TAB ── */}
-        <TabsContent value="contract" className="space-y-4">
+        <TabsContent value="contract" className="mt-4 space-y-4">
           <Card>
             <CardHeader className="pb-3">
               <div className="flex items-center gap-2">
@@ -741,11 +787,7 @@ export default function FacilityDetailPage() {
             const monthsStr = months && months.length > 0
               ? months.map((m) => new Intl.DateTimeFormat(i18n.language, { month: 'long' }).format(new Date(2024, m - 1, 1))).join(', ')
               : null;
-            const fmtVal = (v: string | null | undefined) => {
-              if (!v) return null;
-              const n = parseFloat(v);
-              return isNaN(n) ? null : `€ ${n.toLocaleString('sl-SI', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-            };
+            const fmtVal = (v: string | null | undefined) => (!v || isNaN(parseFloat(v)) ? null : formatCurrency(v));
             return (
               <Card key={c.id}>
                 <CardHeader className="pb-3">
@@ -851,7 +893,7 @@ export default function FacilityDetailPage() {
         </TabsContent>
 
         {/* ── AUDIT LOG TAB ── */}
-        <TabsContent value="auditlog">
+        <TabsContent value="auditlog" className="mt-4">
           <Card>
             <CardContent className="pt-6">
               <Table>

@@ -15,9 +15,12 @@ export function formatDateTime(date: string | Date, locale = 'sl-SI'): string {
   return d.toLocaleString(locale, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-export function formatCurrency(value: number | null | undefined, currency = 'EUR'): string {
-  if (value == null) return '-';
-  return new Intl.NumberFormat('sl-SI', { style: 'currency', currency }).format(value);
+// "1.234,56 €" — de-DE gives the same format as sl-SI, but sl-SI skips the thousands separator for 4-digit amounts
+export function formatCurrency(value: number | string | null | undefined, currency = 'EUR'): string {
+  if (value == null || value === '') return '—';
+  const n = typeof value === 'string' ? parseFloat(value) : value;
+  if (isNaN(n)) return '—';
+  return new Intl.NumberFormat('de-DE', { style: 'currency', currency }).format(n);
 }
 
 // Amount as typed or pasted -> "1234.56": accepts , or . as the decimal separator; the last one wins, earlier ones are thousands separators

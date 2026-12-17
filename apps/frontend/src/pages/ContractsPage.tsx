@@ -11,7 +11,7 @@ import {
   type SortingState,
   type VisibilityState,
 } from '@tanstack/react-table';
-import { Plus, Search, ChevronUp, ChevronDown, ChevronsUpDown, Upload, FileUp, FileDown, SlidersHorizontal, CircleDot, Trash2, Info, AlertCircle } from 'lucide-react';
+import { Plus, Search, ChevronUp, ChevronDown, ChevronsUpDown, Upload, FileUp, FileDown, SlidersHorizontal, CircleDot, Trash2, Info, AlertCircle, MoreHorizontal } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,7 +19,8 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { formatCurrency } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { api } from '@/lib/api';
 import { queryClient } from '@/lib/queryClient';
@@ -77,10 +78,8 @@ interface ContractRow {
 }
 
 function fmtValue(v: string | null | undefined) {
-  if (!v) return null;
-  const n = parseFloat(v);
-  if (isNaN(n)) return null;
-  return n.toLocaleString('sl-SI', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (!v || isNaN(parseFloat(v))) return null;
+  return formatCurrency(v);
 }
 
 const REVIEW_STATUS_VARIANT: Record<string, 'success' | 'warning' | 'destructive' | 'secondary'> = {
@@ -253,7 +252,7 @@ export default function ContractsPage() {
       header: t('contracts.valueExclVat'),
       cell: (info) => {
         const v = fmtValue(info.getValue());
-        return v ? <span className="font-mono text-xs">€ {v}</span> : <span className="text-muted-foreground">—</span>;
+        return v ? <span className="font-mono text-xs">{v}</span> : <span className="text-muted-foreground">—</span>;
       },
     }),
     columnHelper.accessor('valueWithoutVatPerYear', {
@@ -261,7 +260,7 @@ export default function ContractsPage() {
       header: t('contracts.valueExclVatYear'),
       cell: (info) => {
         const v = fmtValue(info.getValue());
-        return v ? <span className="font-mono text-xs">€ {v}</span> : <span className="text-muted-foreground">—</span>;
+        return v ? <span className="font-mono text-xs">{v}</span> : <span className="text-muted-foreground">—</span>;
       },
     }),
     columnHelper.accessor('workOrderNumber', {
@@ -476,14 +475,22 @@ export default function ContractsPage() {
               className="hidden"
               onChange={(e) => { const f = e.target.files?.[0]; if (f) handleCsvImport(f); e.target.value = ''; }}
             />
-            <Button variant="outline" disabled={exporting} onClick={handleExportCsv}>
-              <FileDown className="mr-2 h-4 w-4" />
-              {exporting ? t('common.loading') : t('contracts.exportCsv')}
-            </Button>
-            <Button variant="outline" disabled={importing} onClick={() => csvInputRef.current?.click()}>
-              <FileUp className="mr-2 h-4 w-4" />
-              {importing ? t('common.loading') : t('contracts.importCsv')}
-            </Button>
+            {/* Less frequent actions live in one menu */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label={t('common.moreActions')} title={t('common.moreActions')}>
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem disabled={exporting} onSelect={handleExportCsv}>
+                  <FileDown className="text-muted-foreground" />{exporting ? t('common.loading') : t('contracts.exportCsv')}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={importing} onSelect={() => csvInputRef.current?.click()}>
+                  <FileUp className="text-muted-foreground" />{importing ? t('common.loading') : t('contracts.importCsv')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button onClick={() => setFormDialogOpen(true)}>
               <Plus className="mr-2 h-4 w-4" />
               {t('contracts.addContract')}
@@ -505,12 +512,13 @@ export default function ContractsPage() {
         </div>
 
         {/* Status filter pills */}
-        <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-1">
+        <div className="flex gap-0.5 rounded-md bg-muted p-0.5">
           {statusFilters.map((f) => (
             <button
               key={f.value}
+              aria-pressed={statusFilter === f.value}
               onClick={() => { setStatusFilter(f.value); setFilter('contracts', 'status', f.value); }}
-              className={`px-3 py-1 rounded-md text-sm font-medium transition-colors ${
+              className={`h-8 px-3 rounded text-sm font-medium transition-colors ${
                 statusFilter === f.value
                   ? 'bg-background shadow-sm text-foreground'
                   : 'text-muted-foreground hover:text-foreground'
