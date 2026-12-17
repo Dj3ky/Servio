@@ -9,6 +9,7 @@ import { initWebSocket } from './ws';
 import { startScheduler } from './services/scheduler';
 import { startBackupScheduler } from './services/backup';
 import { checkForUpdates } from './services/update';
+import { registerJob, trackJob } from './services/jobStatus';
 import { setLicenseTokenFromDb } from './middleware/license';
 import { loadPermissions } from './services/permissionsService';
 import { loadUserAccess } from './services/userAccessService';
@@ -117,9 +118,17 @@ async function start() {
   startBackupScheduler();
 
   // Initial update check on startup, then daily at 06:00
-  checkForUpdates().catch(() => {});
+  registerJob('update_check', '0 6 * * *');
+  // checkForUpdates keeps its error in its status instead of throwing
+  const updateCheck = () => {
+    trackJob('update_check', async () => {
+      const status = await checkForUpdates();
+      if (status.lastError) throw new Error(status.lastError);
+    }).catch(() => {});
+  };
+  updateCheck();
   const cron = await import('node-cron');
-  cron.default.schedule('0 6 * * *', () => { checkForUpdates().catch(() => {}); });
+  cron.default.schedule('0 6 * * *', updateCheck);
 
   server.listen(config.port, () => {
     console.log(`[server] Servio backend running on port ${config.port} (${config.nodeEnv})`);

@@ -4,6 +4,7 @@ import { db } from '../../db';
 import { notifications } from '../../db/schema';
 import { users } from '../../db/schema/users';
 import { notifyUser } from '../../services/notify';
+import { registerJob, trackJob } from '../../services/jobStatus';
 import { pmProjects, pmProjectTasks } from './schema';
 
 function taskQuery() {
@@ -138,9 +139,10 @@ export async function runTaskReminders(): Promise<void> {
 
 // Daily at 07:00, plus once shortly after startup to catch up if the server was down at 07:00
 export function startTaskReminders(isEnabled: () => Promise<boolean>): void {
+  registerJob('pm_task_reminders', '0 7 * * *');
   const run = async () => {
     try {
-      if (await isEnabled()) await runTaskReminders();
+      if (await isEnabled()) await trackJob('pm_task_reminders', runTaskReminders);
     } catch (err) {
       console.error('[pm-tasks] Reminder run failed:', err);
     }

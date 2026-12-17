@@ -45,6 +45,19 @@ async function createImapClient(): Promise<ImapFlow | null> {
   });
 }
 
+// Logs in and out again; null when IMAP is not set up
+export async function testImapConnection(): Promise<{ success: boolean; error?: string } | null> {
+  const client = await createImapClient();
+  if (!client) return null;
+  try {
+    await client.connect();
+    await client.logout();
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 export async function getInboxStatus(): Promise<{ unreadCount: number; messages: InboxMessage[] } | null> {
   const client = await createImapClient();
   if (!client) return null;

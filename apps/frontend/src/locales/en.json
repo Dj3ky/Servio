@@ -1259,7 +1259,7 @@
       "savedOnlyUnavailable": "Project saved in Servio only because a Kimai customer could not be selected. You can link it on the Hours tab.",
       "savedOnlyFailed": "Project saved in Servio only. Kimai: {{reason}} You can link it on the Hours tab.",
       "endSyncFailed": "Deadline saved in Servio, but the project end in Kimai could not be changed: {{reason}} Change it in Kimai by hand, or people may be unable to record time on this project.",
-      "statusUnknown":"Could not check whether Kimai is set up, so this project will be saved in Servio only. You can link it on the Hours tab."
+      "statusUnknown": "Could not check whether Kimai is set up, so this project will be saved in Servio only. You can link it on the Hours tab."
     },
     "invoices": {
       "tabIssued": "Invoices issued",
@@ -1557,6 +1557,95 @@
       "desc": "Log who changed what and when on a project — electrical schemas, PLC programs, and more.",
       "removeDataDesc": "Permanently deletes all Changelog extension tables and data (cl_*). This action is irreversible.",
       "removeConfirmDesc": "This will permanently delete all changelog projects and log entries. This cannot be undone."
+    }
+  },
+  "health": {
+    "tab": "System status",
+    "desc": "Connections, backups and background jobs. Connections are tested each time you open or refresh this page.",
+    "refresh": "Check again",
+    "checking": "Checking…",
+    "checkedAt": "Checked {{time}}",
+    "loadFailed": "Could not load the system status.",
+    "overall": {
+      "ok": "Everything is working",
+      "warning": "Something needs attention",
+      "error": "There is a problem"
+    },
+    "level": {
+      "ok": "OK",
+      "warning": "Warning",
+      "error": "Error",
+      "disabled": "Not set up"
+    },
+    "connections": "Connections",
+    "connectionsDesc": "Each service is contacted live; nothing is sent.",
+    "checks": {
+      "database": "Database",
+      "smtp": "Email sending (SMTP)",
+      "imap": "Inbox (IMAP)",
+      "smb": "File share (SMB)",
+      "kimai": "Kimai",
+      "disk": "Disk space (backup folder)"
+    },
+    "free": "{{free}} free of {{total}}",
+    "backup": {
+      "title": "Backups",
+      "desc": "Every backup is checked right after it is made: the archive opens, the database dump is complete and holds the main tables.",
+      "open": "Backup settings",
+      "newest": "Newest backup",
+      "none": "No backup yet.",
+      "lastFailed": "The last backup failed.",
+      "tooOld": "The newest backup is older than the schedule allows.",
+      "checkFailed": "The check of the newest backup found problems.",
+      "nasFailed": "The last copy to the NAS failed.",
+      "disabled": "Automatic backups are switched off.",
+      "unreadable": "The backup status could not be read.",
+      "check": "Check",
+      "checkOk": "Passed",
+      "checkNotYet": "Not checked yet (made before checks were added)",
+      "nas": "Copy to NAS",
+      "nasOk": "Copied {{time}}",
+      "lastError": "Last error",
+      "rows": "Rows in the dump",
+      "ago": "{{age}} ago"
+    },
+    "warnings": {
+      "sql_missing": "The archive has no readable database dump.",
+      "dump_incomplete": "The database dump is cut off: it lacks the end marker pg_dump writes last.",
+      "tables_missing": "Tables missing from the dump: {{tables}}.",
+      "uploads_missing": "The uploads folder is missing from the archive.",
+      "size_drop": "Much smaller than the previous backup ({{size}} vs {{previous}}).",
+      "rows_gone": "Tables that had data before are empty now: {{tables}}.",
+      "check_failed": "The backup could not be checked: {{message}}"
+    },
+    "jobs": {
+      "title": "Background jobs",
+      "desc": "Last run of each scheduled job since the server started.",
+      "job": "Job",
+      "schedule": "Schedule",
+      "lastRun": "Last run",
+      "status": "Status",
+      "never": "Not run since the server started",
+      "running": "Running…",
+      "names": {
+        "reviews_create": "Create monthly reviews",
+        "reviews_backfill": "Fill in missing reviews",
+        "digest": "Digest email",
+        "escalation": "Escalation alerts",
+        "retention": "Clean up old notifications and audit log",
+        "inbox_poll": "Inbox and bounces",
+        "backup": "Scheduled backup",
+        "update_check": "Update check",
+        "pm_task_reminders": "Task reminders",
+        "pm_kimai_sync": "Kimai hours sync"
+      }
+    },
+    "app": {
+      "title": "Server",
+      "version": "Version",
+      "uptime": "Running for",
+      "node": "Node.js",
+      "memory": "Memory"
     }
   }
 }

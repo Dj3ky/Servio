@@ -45,6 +45,20 @@ export async function sendMail(options: MailOptions): Promise<void> {
   });
 }
 
+// Connects and authenticates without sending anything; null when SMTP is not set up
+export async function verifySmtpConnection(): Promise<{ success: boolean; error?: string } | null> {
+  const s = await db.query.settings.findFirst();
+  if (!s?.smtpHost || !s.smtpUser || !s.smtpPassEncrypted) return null;
+  try {
+    const transporter = await getTransporter();
+    await transporter.verify();
+    transporter.close();
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 export async function testSmtpConnection(recipient: string): Promise<{ success: boolean; error?: string }> {
   try {
     const s = await db.query.settings.findFirst();

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { UnsavedChangesContext } from './settings/shared';
 import {
-  Settings2, Mail, Server, MailOpen, Archive, Bell, RefreshCw, KeyRound, ShieldCheck, Puzzle,
+  Settings2, Mail, Server, MailOpen, Archive, Bell, RefreshCw, KeyRound, ShieldCheck, Puzzle, Activity,
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCan } from '@/stores/permissionsStore';
@@ -20,8 +20,10 @@ import { UpdatesTab } from './settings/UpdatesTab';
 import { LicenseTab } from './settings/LicenseTab';
 import { PermissionsTab } from './settings/PermissionsTab';
 import { ExtensionsTab } from './settings/ExtensionsTab';
+import { StatusTab } from './settings/StatusTab';
 
 const TABS = {
+  status: StatusTab,
   general: GeneralTab,
   smtp: SmtpTab,
   smb: SmbTab,
@@ -51,6 +53,7 @@ export default function SettingsPage() {
     { value: 'smb', icon: Server, label: t('settings.smb'), show: true },
     { value: 'templates', icon: MailOpen, label: t('settings.templates'), show: true },
     { value: 'backup', icon: Archive, label: t('settings.backup'), show: canBackup || canManageSettings },
+    { value: 'status', icon: Activity, label: t('health.tab'), show: canManageSettings },
     { value: 'alerts', icon: Bell, label: t('settings.alerts'), show: true },
     { value: 'updates', icon: RefreshCw, label: t('settings.updates'), show: can('update', 'access') },
     { value: 'license', icon: KeyRound, label: t('license.tab'), show: can('license', 'access') },

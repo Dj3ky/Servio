@@ -7,6 +7,8 @@ import { db } from '../db';
 import { createAuditLog } from '../utils/audit';
 import { notifySystem } from './notify';
 import { saveToSmb, listSmbFiles, deleteFromSmb } from './smb';
+import { checkBackup, describeWarning, readBackupStatus, writeBackupStatus, type BackupCheckResult } from './backupCheck';
+import { registerJob, trackJob } from './jobStatus';
 
 const execFileAsync = promisify(execFile);
 
@@ -37,7 +39,7 @@ interface BackupRetention {
 
 // Keep the N most recent backups, plus one per calendar month for the M months before that.
 // Returns the file names that fall outside the policy.
-function selectExpiredBackups(files: string[], { keepRecent, keepMonthly }: BackupRetention): string[] {
+export function selectExpiredBackups(files: string[], { keepRecent, keepMonthly }: BackupRetention): string[] {
   const backups = files
     .filter(f => f.startsWith('backup_') && f.endsWith('.tar.gz'))
     .map(f => {
@@ -85,7 +87,57 @@ async function applyNasRetentionPolicy(nasDir: string, retention: BackupRetentio
   }
 }
 
+export async function backupDir(): Promise<string> {
+  const s = await db.query.settings.findFirst();
+  return path.resolve(s?.backupPath ?? './backups');
+}
+
+// Every backup, scheduled or manual, records its outcome for the system status page
 export async function createBackup(): Promise<string> {
+  const backupPath = await backupDir();
+  const attemptAt = new Date().toISOString();
+  try {
+    const file = await runBackup();
+    await writeBackupStatus(backupPath, { lastAttemptAt: attemptAt, lastSuccessAt: new Date().toISOString(), lastError: null }).catch(() => {});
+    return file;
+  } catch (err) {
+    await writeBackupStatus(backupPath, { lastAttemptAt: attemptAt, lastError: err instanceof Error ? err.message : String(err) }).catch(() => {});
+    throw err;
+  }
+}
+
+// Checks the archive just written; a problem is reported but never fails the backup itself
+async function verifyBackup(backupPath: string, bundleFilePath: string, sqlFilename: string, expectUploads: boolean): Promise<void> {
+  const status = await readBackupStatus(backupPath);
+  const previous = status.lastCheck ? { size: status.lastCheck.size, rowCounts: status.lastCheck.rowCounts } : null;
+  let result: BackupCheckResult;
+  try {
+    result = await checkBackup({ bundlePath: bundleFilePath, sqlFilename, expectUploads, previous });
+  } catch (err) {
+    const size = await fs.stat(bundleFilePath).then((st) => st.size).catch(() => 0);
+    result = {
+      file: path.basename(bundleFilePath),
+      checkedAt: new Date().toISOString(),
+      size,
+      previousSize: previous?.size ?? null,
+      tableCount: 0,
+      // Keep the last good counts, so the next check still has something to compare with
+      rowCounts: previous?.rowCounts ?? {},
+      ok: false,
+      warnings: [{ code: 'check_failed', message: err instanceof Error ? err.message : String(err) }],
+    };
+  }
+  await writeBackupStatus(backupPath, { lastCheck: result });
+
+  if (!result.ok) {
+    console.warn('[backup] Check found problems:', result.warnings.map(describeWarning).join(' '));
+    await notifyBackupFailed('Backup Check Warning', `${result.file}: ${result.warnings.map(describeWarning).join(' ')}`);
+  } else {
+    console.log(`[backup] Check OK: ${result.tableCount} tables, ${result.size} bytes`);
+  }
+}
+
+async function runBackup(): Promise<string> {
   const s = await db.query.settings.findFirst();
   const backupPath = path.resolve(s?.backupPath ?? './backups');
   const retention: BackupRetention = { keepRecent: s?.backupKeepRecent ?? 30, keepMonthly: s?.backupKeepMonthly ?? 12 };
@@ -122,9 +174,11 @@ export async function createBackup(): Promise<string> {
   // Step 2: bundle SQL + uploads into a single archive
   const tarArgs = ['-czf', bundleFilePath, '-C', backupPath, sqlFilename];
   const uploadsDir = path.resolve('./uploads');
+  let hasUploads = false;
   try {
     await fs.access(uploadsDir);
     tarArgs.push('-C', path.dirname(uploadsDir), path.basename(uploadsDir));
+    hasUploads = true;
   } catch {
     // uploads dir absent — bundle SQL only
   }
@@ -132,6 +186,9 @@ export async function createBackup(): Promise<string> {
 
   // Step 3: remove the loose SQL file — it now lives inside the bundle
   await fs.unlink(sqlFilePath).catch(() => {});
+
+  // Step 4: check the archive before it is copied anywhere
+  await verifyBackup(backupPath, bundleFilePath, sqlFilename, hasUploads);
 
   await createAuditLog({ action: 'create_backup', payload: { filename: bundleFilename } });
 
@@ -152,8 +209,10 @@ export async function createBackup(): Promise<string> {
         }
       }
       console.log('[backup] Backup copied to NAS:', remotePath);
+      await writeBackupStatus(backupPath, { lastNasCopyAt: new Date().toISOString(), lastNasError: null }).catch(() => {});
     } catch (err) {
       console.error('[backup] Failed to copy backup to NAS:', err);
+      await writeBackupStatus(backupPath, { lastNasError: err instanceof Error ? err.message : String(err) }).catch(() => {});
       await notifyBackupFailed(
         'Backup NAS Copy Failed',
         `${bundleFilename} was saved locally but could not be copied to the NAS: ${err instanceof Error ? err.message : String(err)}`,
@@ -193,10 +252,11 @@ export async function rescheduleBackup(): Promise<void> {
   const tz = process.env.TZ;
   const options = tz ? { timezone: tz } : {};
 
+  registerJob('backup', s.backupSchedule);
   currentBackupTask = cron.schedule(s.backupSchedule, async () => {
     console.log('[backup] Running scheduled backup...');
     try {
-      const file = await createBackup();
+      const file = await trackJob('backup', createBackup);
       console.log('[backup] Backup created:', file);
     } catch (err) {
       console.error('[backup] Backup failed:', err);

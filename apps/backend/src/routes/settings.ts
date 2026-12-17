@@ -23,6 +23,7 @@ import {
   type UserRole,
 } from '@servio/shared';
 import { createBackup, rescheduleBackup } from '../services/backup';
+import { getSystemStatus } from '../services/health';
 import { db } from '../db';
 import { settings, emailTemplates } from '../db/schema';
 import { requireAuth } from '../middleware/auth';
@@ -352,6 +353,11 @@ router.delete('/templates/:id', requireRole('settings', 'deleteTemplates'), asyn
     await createAuditLog({ userId: req.auth!.userId, userEmail: req.auth!.email, action: 'delete', entityType: 'email_template', entityId: deleted.id, payload: { name: deleted.name, language: deleted.language, templateType: deleted.templateType }, req });
   }
   res.json({ success: true });
+});
+
+// System status: connections tested live, backups, background jobs
+router.get('/system-status', requireRole('settings', 'manage'), async (_req: Request, res: Response): Promise<void> => {
+  res.json(await getSystemStatus());
 });
 
 router.post('/backup/create', requireRole('settings', 'backup'), async (req: Request, res: Response): Promise<void> => {

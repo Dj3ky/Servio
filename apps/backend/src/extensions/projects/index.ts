@@ -217,6 +217,10 @@ async function ensurePmTables() {
 
 ensurePmTables();
 
+export async function isProjectsExtensionEnabled(): Promise<boolean> {
+  return isEnabled();
+}
+
 async function isEnabled(): Promise<boolean> {
   if (!isExtensionLicensed(FEATURE_KEY)) return false;
   const [s] = await db.select({ extensionsConfig: settings.extensionsConfig }).from(settings).where(eq(settings.id, 1)).limit(1);

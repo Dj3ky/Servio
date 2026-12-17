@@ -8,6 +8,7 @@ import { getInboxStatus, detectAndProcessBounces } from './imap';
 import { broadcast, sendToRoles } from '../ws';
 import { getPermissions } from './permissionsService';
 import { archiveOldAuditLogs, purgeOldNotifications } from './retention';
+import { registerJob, trackJob } from './jobStatus';
 
 const BIANNUAL_MONTHS = [1, 7];
 const QUADANNUAL_MONTHS = [1, 4, 7, 10];
@@ -136,79 +137,62 @@ export async function backfillMissingReviews(monthsBack = 12): Promise<number> {
   return created;
 }
 
+// A cron job whose runs show on the system status page; a thrown error is logged and recorded
+export function scheduleJob(name: string, expression: string, fn: () => Promise<void>): void {
+  registerJob(name, expression);
+  cron.schedule(expression, async () => {
+    try {
+      await trackJob(name, fn);
+    } catch (err) {
+      console.error(`[scheduler] ${name} failed:`, err);
+    }
+  });
+}
+
 export function startScheduler(): void {
   // Monthly review creation — 1st of each month at 06:00
-  cron.schedule('0 6 1 * *', async () => {
+  scheduleJob('reviews_create', '0 6 1 * *', async () => {
     console.log('[scheduler] Creating pending reviews for current month...');
-    try {
-      const count = await createPendingReviews();
-      console.log(`[scheduler] Created ${count} pending review(s).`);
-    } catch (err) {
-      console.error('[scheduler] Failed to create reviews:', err);
-    }
+    const count = await createPendingReviews();
+    console.log(`[scheduler] Created ${count} pending review(s).`);
   });
 
   // Backfill missing reviews + ensure current month reviews exist — daily at 06:30
-  cron.schedule('30 6 * * *', async () => {
-    try {
-      const current = await createPendingReviews();
-      if (current > 0) console.log(`[scheduler] Created ${current} review(s) for current month.`);
-      const backfilled = await backfillMissingReviews();
-      if (backfilled > 0) console.log(`[scheduler] Backfilled ${backfilled} missing review(s).`);
-    } catch (err) {
-      console.error('[scheduler] Backfill failed:', err);
-    }
+  scheduleJob('reviews_backfill', '30 6 * * *', async () => {
+    const current = await createPendingReviews();
+    if (current > 0) console.log(`[scheduler] Created ${current} review(s) for current month.`);
+    const backfilled = await backfillMissingReviews();
+    if (backfilled > 0) console.log(`[scheduler] Backfilled ${backfilled} missing review(s).`);
   });
 
   // Digest email — daily at 07:00
-  cron.schedule('0 7 * * *', async () => {
-    try {
-      const s = await db.query.settings.findFirst();
-      if (!s?.digestEnabled) return;
-      if (s.digestFrequency === 'weekly') {
-        // Only send on Mondays (day 1)
-        if (new Date().getDay() !== 1) return;
-      }
-      await sendDigestEmail();
-      console.log('[scheduler] Digest email sent.');
-    } catch (err) {
-      console.error('[scheduler] Digest email failed:', err);
-    }
+  scheduleJob('digest', '0 7 * * *', async () => {
+    const s = await db.query.settings.findFirst();
+    if (!s?.digestEnabled) return;
+    // Weekly: only on Mondays (day 1)
+    if (s.digestFrequency === 'weekly' && new Date().getDay() !== 1) return;
+    await sendDigestEmail();
+    console.log('[scheduler] Digest email sent.');
   });
 
   // Escalation check — daily at 08:00
-  cron.schedule('0 8 * * *', async () => {
-    try {
-      await sendEscalationAlerts();
-    } catch (err) {
-      console.error('[scheduler] Escalation check failed:', err);
-    }
-  });
+  scheduleJob('escalation', '0 8 * * *', sendEscalationAlerts);
 
-  // Data retention — daily at 03:30 (after the default 02:00 backup)
-  cron.schedule('30 3 * * *', async () => {
-    try {
-      await purgeOldNotifications();
-    } catch (err) {
-      console.error('[scheduler] Notification cleanup failed:', err);
-    }
-    try {
-      await archiveOldAuditLogs();
-    } catch (err) {
-      console.error('[scheduler] Audit log archiving failed:', err);
-    }
+  // Data retention — daily at 03:30 (after the default 02:00 backup); one failing step doesn't stop the other
+  scheduleJob('retention', '30 3 * * *', async () => {
+    const results = await Promise.allSettled([purgeOldNotifications(), archiveOldAuditLogs()]);
+    const errors = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (errors.length > 0) throw errors[0].reason;
   });
 
   // Inbox poll + bounce detection — every 5 minutes
-  cron.schedule('*/5 * * * *', async () => {
-    try {
+  // Bounce detection runs even when reading the count failed
+  scheduleJob('inbox_poll', '*/5 * * * *', async () => {
+    const poll = async () => {
       const result = await getInboxStatus();
       if (result) sendToRoles(getPermissions().inbox.access, 'inbox_count', { unreadCount: result.unreadCount });
-    } catch (err) {
-      console.error('[scheduler] Inbox poll failed:', err);
-    }
-
-    try {
+    };
+    const bounces = async () => {
       const bounced = await detectAndProcessBounces();
       if (bounced.length > 0) {
         broadcast('dashboard_refresh', {});
@@ -217,9 +201,10 @@ export function startScheduler(): void {
         const updated = await getInboxStatus();
         if (updated) sendToRoles(getPermissions().inbox.access, 'inbox_count', { unreadCount: updated.unreadCount });
       }
-    } catch (err) {
-      console.error('[scheduler] Bounce detection failed:', err);
-    }
+    };
+    const pollResult = await poll().then(() => null, (err: unknown) => err);
+    await bounces();
+    if (pollResult) throw pollResult;
   });
 
   console.log('[scheduler] Review scheduler started (runs on the 1st of each month at 06:00).');

@@ -3,6 +3,7 @@ import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { db } from '../../db';
 import { pmKimaiTimesheets, pmProjects } from './schema';
 import { KimaiConnection, KimaiError, KimaiTimesheet, getKimaiProject, listKimaiTimesheets, loadKimaiConnection } from './kimai';
+import { registerJob, reportJobError, trackJob } from '../../services/jobStatus';
 
 const INSERT_BATCH_SIZE = 1000;
 
@@ -77,6 +78,7 @@ export async function runKimaiSync(): Promise<void> {
       if (err instanceof KimaiError && err.status === 404) continue;
 
       console.error('[pm-kimai] Sync stopped:', err instanceof Error ? err.message : err);
+      reportJobError('pm_kimai_sync', err instanceof Error ? err.message : String(err));
       if (err instanceof KimaiError) {
         const rest = linked.slice(index + 1).map((p) => p.id);
         if (rest.length > 0) {
@@ -87,17 +89,21 @@ export async function runKimaiSync(): Promise<void> {
       return;
     }
   }
-  if (failed > 0) console.error(`[pm-kimai] ${failed} of ${linked.length} projects could not be refreshed.`);
+  if (failed > 0) {
+    console.error(`[pm-kimai] ${failed} of ${linked.length} projects could not be refreshed.`);
+    reportJobError('pm_kimai_sync', `${failed} of ${linked.length} projects could not be refreshed (missing in Kimai).`);
+  }
 }
 
 // Every 30 minutes, plus once shortly after startup
 export function startKimaiSync(isEnabled: () => Promise<boolean>): void {
+  registerJob('pm_kimai_sync', '*/30 * * * *');
   let running = false;
   const run = async () => {
     if (running) return;
     running = true;
     try {
-      if (await isEnabled()) await runKimaiSync();
+      if (await isEnabled()) await trackJob('pm_kimai_sync', runKimaiSync);
     } catch (err) {
       console.error('[pm-kimai] Sync failed:', err);
     } finally {

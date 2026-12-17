@@ -1283,7 +1283,7 @@
       "savedOnlyUnavailable": "Projekt je shranjen samo v Servio, ker stranke v Kimai ni bilo mogoče izbrati. Povežete ga lahko na zavihku Ure.",
       "savedOnlyFailed": "Projekt je shranjen samo v Servio. Kimai: {{reason}} Povežete ga lahko na zavihku Ure.",
       "endSyncFailed": "Rok je shranjen v Servio, konca projekta v Kimai pa ni bilo mogoče spremeniti: {{reason}} Spremenite ga v Kimai ročno, sicer na ta projekt morda ne bo mogoče vpisovati ur.",
-      "statusUnknown":"Ni bilo mogoče preveriti, ali je Kimai nastavljen, zato bo projekt shranjen samo v Servio. Povežete ga lahko na zavihku Ure."
+      "statusUnknown": "Ni bilo mogoče preveriti, ali je Kimai nastavljen, zato bo projekt shranjen samo v Servio. Povežete ga lahko na zavihku Ure."
     },
     "invoices": {
       "tabIssued": "Izdane fakture",
@@ -1603,6 +1603,95 @@
       "desc": "Beleženje sprememb na projektih — kdo, kaj in kdaj je spremenil (elektro sheme, PLC programi ipd.).",
       "removeDataDesc": "Trajno izbriše vse tabele in podatke razširitve Dnevnik sprememb (cl_*). To dejanje je nepovratno.",
       "removeConfirmDesc": "To bo trajno izbrisalo vse projekte in vnose dnevnika sprememb. Dejanje je nepovratno."
+    }
+  },
+  "health": {
+    "tab": "Stanje sistema",
+    "desc": "Povezave, varnostne kopije in opravila v ozadju. Povezave se preverijo ob vsakem odprtju ali osvežitvi te strani.",
+    "refresh": "Preveri znova",
+    "checking": "Preverjam…",
+    "checkedAt": "Preverjeno {{time}}",
+    "loadFailed": "Stanja sistema ni bilo mogoče naložiti.",
+    "overall": {
+      "ok": "Vse deluje",
+      "warning": "Nekaj potrebuje pozornost",
+      "error": "Prišlo je do težave"
+    },
+    "level": {
+      "ok": "V redu",
+      "warning": "Opozorilo",
+      "error": "Napaka",
+      "disabled": "Ni nastavljeno"
+    },
+    "connections": "Povezave",
+    "connectionsDesc": "Vsaka storitev se preveri v živo; nič se ne pošlje.",
+    "checks": {
+      "database": "Podatkovna baza",
+      "smtp": "Pošiljanje e-pošte (SMTP)",
+      "imap": "Nabiralnik (IMAP)",
+      "smb": "Mapa v omrežju (SMB)",
+      "kimai": "Kimai",
+      "disk": "Prostor na disku (mapa varnostnih kopij)"
+    },
+    "free": "prosto {{free}} od {{total}}",
+    "backup": {
+      "title": "Varnostne kopije",
+      "desc": "Vsaka kopija se preveri takoj po izdelavi: arhiv se odpre, izvoz baze je celoten in vsebuje glavne tabele.",
+      "open": "Nastavitve kopij",
+      "newest": "Zadnja kopija",
+      "none": "Še ni nobene kopije.",
+      "lastFailed": "Zadnja varnostna kopija ni uspela.",
+      "tooOld": "Zadnja kopija je starejša, kot dovoljuje urnik.",
+      "checkFailed": "Preverjanje zadnje kopije je našlo težave.",
+      "nasFailed": "Zadnje kopiranje na NAS ni uspelo.",
+      "disabled": "Samodejne varnostne kopije so izklopljene.",
+      "unreadable": "Stanja varnostnih kopij ni bilo mogoče prebrati.",
+      "check": "Preverjanje",
+      "checkOk": "Uspešno",
+      "checkNotYet": "Še ni preverjena (narejena pred uvedbo preverjanja)",
+      "nas": "Kopija na NAS",
+      "nasOk": "Kopirano {{time}}",
+      "lastError": "Zadnja napaka",
+      "rows": "Vrstic v izvozu",
+      "ago": "pred {{age}}"
+    },
+    "warnings": {
+      "sql_missing": "Arhiv nima berljivega izvoza baze.",
+      "dump_incomplete": "Izvoz baze je odrezan: manjka zaključna oznaka, ki jo pg_dump zapiše na koncu.",
+      "tables_missing": "V izvozu manjkajo tabele: {{tables}}.",
+      "uploads_missing": "V arhivu manjka mapa z naloženimi datotekami.",
+      "size_drop": "Precej manjša od prejšnje kopije ({{size}} namesto {{previous}}).",
+      "rows_gone": "Tabele, ki so prej imele podatke, so zdaj prazne: {{tables}}.",
+      "check_failed": "Kopije ni bilo mogoče preveriti: {{message}}"
+    },
+    "jobs": {
+      "title": "Opravila v ozadju",
+      "desc": "Zadnji zagon vsakega načrtovanega opravila od zagona strežnika.",
+      "job": "Opravilo",
+      "schedule": "Urnik",
+      "lastRun": "Zadnji zagon",
+      "status": "Stanje",
+      "never": "Od zagona strežnika še ni teklo",
+      "running": "Teče…",
+      "names": {
+        "reviews_create": "Ustvarjanje mesečnih pregledov",
+        "reviews_backfill": "Dopolnjevanje manjkajočih pregledov",
+        "digest": "Povzetek po e-pošti",
+        "escalation": "Opozorila o zamudah",
+        "retention": "Čiščenje starih obvestil in revizijske sledi",
+        "inbox_poll": "Nabiralnik in vrnjena pošta",
+        "backup": "Načrtovana varnostna kopija",
+        "update_check": "Preverjanje posodobitev",
+        "pm_task_reminders": "Opomniki za naloge",
+        "pm_kimai_sync": "Sinhronizacija ur iz Kimai"
+      }
+    },
+    "app": {
+      "title": "Strežnik",
+      "version": "Različica",
+      "uptime": "Teče že",
+      "node": "Node.js",
+      "memory": "Pomnilnik"
     }
   }
 }

@@ -11,7 +11,9 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:push": "drizzle-kit push",
     "db:seed": "tsx src/db/seed.ts",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@servio/shared": "*",
@@ -34,10 +36,10 @@
     "express": "^4.19.2",
     "express-rate-limit": "^7.3.1",
     "helmet": "^7.1.0",
+    "imapflow": "^1.0.169",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.0",
     "node-cron": "^3.0.3",
-    "imapflow": "^1.0.169",
     "nodemailer": "^6.9.13",
     "pg": "^8.12.0",
     "puppeteer": "^24.0.0",
@@ -47,6 +49,7 @@
   "devDependencies": {
     "drizzle-kit": "^0.22.8",
     "tsx": "^4.16.2",
-    "typescript": "^5.4.5"
+    "typescript": "^5.4.5",
+    "vitest": "^3.2.7"
   }
 }

@@ -33,6 +33,9 @@ jobs:
         run: npx tsc --noEmit
         working-directory: apps/frontend
 
+      - name: Backend tests
+        run: npm test --workspace=apps/backend
+
       - name: Build backend
         run: npm run build --workspace=apps/backend
 

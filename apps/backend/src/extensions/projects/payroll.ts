@@ -116,7 +116,7 @@ function fromKmAllowances(value: unknown): PayrollAllowances | null {
   return parsed.success ? parsed.data : null;
 }
 
-function allowanceFor(days: PayrollDay[], rates: PayrollAllowances, own: PayrollAllowances['employees'][number] | undefined): PayrollAllowance {
+export function allowanceFor(days: PayrollDay[], rates: PayrollAllowances, own: PayrollAllowances['employees'][number] | undefined): PayrollAllowance {
   const minSeconds = rates.minHoursForDay * 3600;
   const workDays = days.filter((d) => d.seconds.work > 0 && d.seconds.work >= minSeconds).length;
   const travelPerDay = own?.travelPerDay ?? 0;
@@ -128,7 +128,7 @@ function allowanceFor(days: PayrollDay[], rates: PayrollAllowances, own: Payroll
 }
 
 // Settings and Kimai lists shared by every month of a report
-interface PayrollContext {
+export interface PayrollContext {
   settings: PayrollSettings;
   allowances: PayrollAllowances;
   // null: Kimai refused the user list
@@ -178,7 +178,7 @@ export async function buildPayrollReport(year: number, month: number): Promise<P
   return aggregateMonth(ctx, timesheets, year, month);
 }
 
-function aggregateMonth(ctx: PayrollContext, timesheets: KimaiTimesheet[], year: number, month: number): PayrollReport {
+export function aggregateMonth(ctx: PayrollContext, timesheets: KimaiTimesheet[], year: number, month: number): PayrollReport {
   const { settings, allowances, activeUsers, infoColumns } = ctx;
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const monthDays = Array.from({ length: daysInMonth }, (_, i) => new Date(Date.UTC(year, month - 1, i + 1)));
