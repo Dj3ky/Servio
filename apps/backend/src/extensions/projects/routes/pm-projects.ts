@@ -589,8 +589,27 @@ router.get('/:id/sheet', async (req: Request, res: Response): Promise<void> => {
   res.send(pdf);
 });
 
-// Emails the sheet to the project's assigned employee
-router.post('/:id/sheet/send', requireRole('projects', 'manage'), async (req: Request, res: Response): Promise<void> => {
+// Extra attachments on the sheet email: at most this many files, this many bytes in total
+const SHEET_MAX_EXTRA_FILES = 10;
+const SHEET_MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+
+// Multer reads multipart filenames as latin1; recover UTF-8 names (č, š, ž) when they decode cleanly
+function decodeUploadName(name: string): string {
+  const utf8 = Buffer.from(name, 'latin1').toString('utf8');
+  return utf8.includes('�') ? name : utf8;
+}
+
+// documentIds arrives as a JSON array (JSON body) or a JSON string (multipart field)
+function parseDocumentIds(raw: unknown): string[] {
+  let value = raw;
+  if (typeof raw === 'string') {
+    try { value = JSON.parse(raw); } catch { return []; }
+  }
+  return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').slice(0, 50) : [];
+}
+
+// Emails the sheet to the project's assigned employee, with optional project documents and uploaded files
+router.post('/:id/sheet/send', requireRole('projects', 'manage'), documentUpload.array('files', SHEET_MAX_EXTRA_FILES), async (req: Request, res: Response): Promise<void> => {
   const message = typeof req.body?.message === 'string' ? req.body.message.slice(0, 5000) : '';
   const project = await loadSheetProject(req.params.id);
   if (!project) { res.status(404).json({ error: 'errors.not_found' }); return; }
@@ -601,14 +620,37 @@ router.post('/:id/sheet/send', requireRole('projects', 'manage'), async (req: Re
   const s = await db.query.settings.findFirst();
   if (!s?.smtpHost || !s.smtpUser || !s.smtpPassEncrypted) { res.status(400).json({ error: 'errors.smtp_not_configured' }); return; }
 
+  const extra: { filename: string; content: Buffer }[] = [];
+
+  // Selected project documents (only ones that belong to this project)
+  const documentIds = parseDocumentIds(req.body?.documentIds);
+  if (documentIds.length > 0) {
+    const docs = await db.select({ filename: pmProjectDocuments.filename, originalName: pmProjectDocuments.originalName })
+      .from(pmProjectDocuments)
+      .where(and(eq(pmProjectDocuments.projectId, project.id), inArray(pmProjectDocuments.id, documentIds)));
+    for (const doc of docs) {
+      const content = await fs.readFile(path.join(UPLOADS_DIR, path.basename(doc.filename))).catch(() => null);
+      if (!content) { res.status(404).json({ error: 'errors.not_found' }); return; }
+      extra.push({ filename: doc.originalName, content });
+    }
+  }
+
+  // Files uploaded from the user's computer
+  for (const file of (req.files as Express.Multer.File[] | undefined) ?? []) {
+    extra.push({ filename: decodeUploadName(file.originalname), content: file.buffer });
+  }
+
   const pdf = await generateProjectSheetPdf(project, lang);
+  const totalBytes = extra.reduce((sum, a) => sum + a.content.length, pdf.length);
+  if (totalBytes > SHEET_MAX_ATTACHMENT_BYTES) { res.status(413).json({ error: 'errors.pm_attachments_too_large' }); return; }
+
   const body = (message.trim() || t.emailIntro).split(/\r?\n/).map(escapeHtml).join('<br>');
   try {
     await sendMail({
       to: project.employeeEmail,
       subject: `${s.appName ?? 'Servio'} – ${t.emailSubject}: ${project.projectNumber} ${project.name}`,
       html: `<p>${body}</p>`,
-      attachments: [{ filename: sheetFilename(project), content: pdf, contentType: 'application/pdf' }],
+      attachments: [{ filename: sheetFilename(project), content: pdf, contentType: 'application/pdf' }, ...extra],
     });
   } catch (err) {
     console.error('[pm] Failed to send project sheet:', err);
@@ -621,7 +663,7 @@ router.post('/:id/sheet/send', requireRole('projects', 'manage'), async (req: Re
     action: 'send_email',
     entityType: 'pm_project',
     entityId: project.id,
-    payload: { kind: 'project_sheet', to: project.employeeEmail },
+    payload: { kind: 'project_sheet', to: project.employeeEmail, attachments: extra.map(a => a.filename) },
     req,
   });
   res.json({ success: true, to: project.employeeEmail });

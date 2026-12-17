@@ -805,6 +805,7 @@
     "internal": "Internal server error.",
     "unknown": "Unknown error.",
     "pm_no_manager": "The project has no assigned manager with an email address.",
+    "pm_attachments_too_large": "The attachments are too large (20 MB maximum in total).",
     "smtp_not_configured": "Outgoing email (SMTP) is not set up. Configure it in Settings.",
     "email_send_failed": "Sending the email failed. Check the SMTP settings.",
     "license_invalid": "License required. Please upload a valid license file in Settings.",
@@ -1072,6 +1073,10 @@
       "message": "Message",
       "defaultMessage": "Hello,\n\na new project {{number}} has been assigned to you. The details are in the attached PDF.\n\nBest regards",
       "attachmentHint": "A PDF with the project details will be attached to the email.",
+      "attachments": "Additional attachments",
+      "projectDocuments": "Project documents",
+      "addFiles": "Add files",
+      "attachmentsSize": "Total: {{size}} of 20 MB",
       "sendButton": "Send",
       "sending": "Sending...",
       "sentOk": "Sent to {{to}}"

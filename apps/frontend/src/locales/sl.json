@@ -815,6 +815,7 @@
     "internal": "Notranja napaka strežnika.",
     "unknown": "Neznana napaka.",
     "pm_no_manager": "Projekt nima dodeljenega vodje z e-poštnim naslovom.",
+    "pm_attachments_too_large": "Priloge so prevelike (skupaj največ 20 MB).",
     "smtp_not_configured": "Odhodna e-pošta (SMTP) ni nastavljena. Nastavite jo v Nastavitvah.",
     "email_send_failed": "Pošiljanje e-pošte ni uspelo. Preverite nastavitve SMTP.",
     "license_invalid": "Licenca je obvezna. Prosimo naložite veljavno licenčno datoteko v Nastavitvah.",
@@ -1082,6 +1083,10 @@
       "message": "Sporočilo",
       "defaultMessage": "Pozdravljeni,\n\ndodeljen vam je bil nov projekt {{number}}. Podatki so v priloženem PDF dokumentu.\n\nLep pozdrav",
       "attachmentHint": "PDF s podatki projekta bo priložen e-pošti.",
+      "attachments": "Dodatne priloge",
+      "projectDocuments": "Dokumenti projekta",
+      "addFiles": "Dodaj datoteke",
+      "attachmentsSize": "Skupaj: {{size}} od 20 MB",
       "sendButton": "Pošlji",
       "sending": "Pošiljanje...",
       "sentOk": "Poslano na {{to}}"
