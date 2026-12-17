@@ -945,6 +945,7 @@
       "profit": "Profit",
       "realProfit": "Real profit",
       "invoiceProfit": "Invoiced − received",
+      "receivedInvoices": "Received invoices ({{count}})",
       "labourWithHours": "Labour ({{hours}})",
       "labourIncomplete": "Some hours have no cost in Kimai",
       "deadline": "Deadline",
@@ -1281,7 +1282,9 @@
       "deleteConfirm": "Delete invoice?",
       "error": "Error",
       "totalIssued": "Total issued",
-      "totalReceived": "Total received"
+      "totalReceived": "Total received",
+      "count_one": "{{count}} invoice",
+      "count_other": "{{count}} invoices"
     },
     "groupBy": {
       "list": "List",

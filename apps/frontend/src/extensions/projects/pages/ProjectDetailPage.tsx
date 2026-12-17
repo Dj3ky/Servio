@@ -145,6 +145,18 @@ function InvoiceList({
       )}
 
       {invoices.length === 0 && <p className="text-sm text-muted-foreground">{t('common.noData')}</p>}
+      {/* Total sits above the list so it is visible without scrolling */}
+      {invoices.length > 0 && (
+        <div className="flex items-center justify-between gap-3 rounded-md bg-muted/50 px-3 py-2 text-sm">
+          <span className="text-muted-foreground">{t('pm.invoices.count', { count: invoices.length })}</span>
+          <span className="flex gap-2 font-medium">
+            <span className="text-muted-foreground">{totalLabel}:</span>
+            <span className="font-mono text-green-600">
+              {formatCurrency(String(invoices.reduce((s, i) => s + parseFloat(i.amount), 0)))}
+            </span>
+          </span>
+        </div>
+      )}
       <div className="space-y-2">
         {invoices.map(inv => editingId === inv.id ? (
           <form
@@ -208,17 +220,6 @@ function InvoiceList({
           </div>
         ))}
       </div>
-
-      {invoices.length > 0 && (
-        <div className="flex justify-end">
-          <div className="text-sm font-medium flex gap-2">
-            <span className="text-muted-foreground">{totalLabel}:</span>
-            <span className="font-mono text-green-600">
-              {formatCurrency(String(invoices.reduce((s, i) => s + parseFloat(i.amount), 0)))}
-            </span>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -620,25 +621,31 @@ export function ProjectDetailView({ projectId: id, embedded = false, onDeleted }
           <div className={`text-2xl font-bold tracking-tight ${profit >= 0 ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
             {formatCurrency(String(profit))}
           </div>
-          {hasLabourCost ? (
-            /* Real profit = (invoiced − received invoices) − labour cost, so show both parts */
-            <div className="space-y-0.5 pt-1 text-xs tabular-nums">
-              <div className="flex justify-between gap-2">
-                <span className="opacity-80">{t('pm.fields.invoiceProfit')}</span>
-                <span>{formatCurrency(String(invoiceProfit))}</span>
-              </div>
+          {/* Profit = invoiced − received invoices (− labour cost when known): show every part */}
+          <div className="space-y-0.5 pt-1 text-xs tabular-nums">
+            <div className="flex justify-between gap-2">
+              <span className="opacity-80">{t('pm.fields.invoiced')}</span>
+              <span>{formatCurrency(String(invoiced))}</span>
+            </div>
+            <button
+              type="button"
+              className="flex w-full justify-between gap-2 rounded hover:underline underline-offset-2"
+              onClick={() => selectTab('invoicesReceived')}
+              title={t('pm.invoices.tabReceived')}
+            >
+              <span className="opacity-80">{t('pm.fields.receivedInvoices', { count: receivedInvoices.length })}</span>
+              <span>−{formatCurrency(String(received))}</span>
+            </button>
+            {hasLabourCost && (
               <div className="flex justify-between gap-2">
                 <span className="opacity-80">{t('pm.fields.labourWithHours', { hours: formatHours(labourSeconds) })}</span>
                 <span>−{formatCurrency(String(labourAmount))}</span>
               </div>
-              {labourCost.unknownEntries > 0 && (
-                <div className="text-amber-700 dark:text-amber-400">{t('pm.fields.labourIncomplete')}</div>
-              )}
-            </div>
-          ) : (
-            /* Profit = invoiced − received invoices, so show what was subtracted */
-            <div className="text-xs">{t('pm.fields.received')}: {formatCurrency(project.receivedAmount)}</div>
-          )}
+            )}
+            {hasLabourCost && labourCost.unknownEntries > 0 && (
+              <div className="text-amber-700 dark:text-amber-400">{t('pm.fields.labourIncomplete')}</div>
+            )}
+          </div>
         </div>
       </div>
 

@@ -955,6 +955,7 @@
       "profit": "Dobiček",
       "realProfit": "Dejanski dobiček",
       "invoiceProfit": "Fakturirano − prejeto",
+      "receivedInvoices": "Prejete fakture ({{count}})",
       "labourWithHours": "Delo ({{hours}})",
       "labourIncomplete": "Nekatere ure v Kimai nimajo stroška",
       "deadline": "Rok",
@@ -1305,7 +1306,11 @@
       "deleteConfirm": "Izbriši fakturo?",
       "error": "Napaka",
       "totalIssued": "Skupaj izdano",
-      "totalReceived": "Skupaj prejeto"
+      "totalReceived": "Skupaj prejeto",
+      "count_one": "{{count}} faktura",
+      "count_two": "{{count}} fakturi",
+      "count_few": "{{count}} fakture",
+      "count_other": "{{count}} faktur"
     },
     "groupBy": {
       "list": "Seznam",
