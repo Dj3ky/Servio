@@ -12,7 +12,6 @@ import { pmProjects } from './schema';
 
 const i18n = {
   sl: {
-    title: 'Nov projekt',
     projectNumber: 'Delovni nalog',
     name: 'Naziv projekta',
     customer: 'Naročnik',
@@ -26,7 +25,6 @@ const i18n = {
     emailIntro: 'Dodeljen vam je bil nov projekt. Podatki so v priloženem PDF dokumentu.',
   },
   en: {
-    title: 'New project',
     projectNumber: 'Work order',
     name: 'Project name',
     customer: 'Customer',
@@ -130,8 +128,8 @@ export async function generateProjectSheetPdf(project: SheetProject, lang: strin
   header img { max-height: 64px; max-width: 220px; object-fit: contain; }
   header .company { font-size: 18px; font-weight: bold; }
   header .meta { text-align: right; }
-  header .meta .doc { font-size: 22px; font-weight: bold; letter-spacing: .3px; }
-  header .meta .num { font-size: 13px; color: #475569; margin-top: 2px; }
+  header .meta .doc { font-size: 12px; color: #475569; text-transform: uppercase; letter-spacing: .6px; }
+  header .meta .num { font-size: 26px; font-weight: bold; margin-top: 2px; }
   h2 { font-size: 20px; margin: 22px 0 14px; }
   table { width: 100%; border-collapse: collapse; }
   td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
@@ -152,7 +150,7 @@ export async function generateProjectSheetPdf(project: SheetProject, lang: strin
   <header>
     <div>${logo ? `<img src="${logo}" alt="">` : `<div class="company">${escapeHtml(appName)}</div>`}</div>
     <div class="meta">
-      <div class="doc">${escapeHtml(t.title)}</div>
+      <div class="doc">${escapeHtml(t.projectNumber)}</div>
       <div class="num">${escapeHtml(project.projectNumber)}</div>
     </div>
   </header>
